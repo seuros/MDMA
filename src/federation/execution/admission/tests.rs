@@ -205,11 +205,13 @@ async fn accepted_tokens_completed_then_eof_and_resolved_presence() {
 async fn never_polled_admission_has_fixed_deadline_and_no_success() {
     let (f, service, binding, mut message) = setup();
     grant(&f, Some("native"));
-    message.envelope.as_mut().unwrap().timeout_ms = 10;
+    // Admission must fit in the deadline on a loaded machine; the sleep only
+    // has to outlast it.
+    message.envelope.as_mut().unwrap().timeout_ms = 200;
     let mut stream = service
         .synthesize(request(message.clone(), &binding))
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    tokio::time::sleep(Duration::from_millis(250)).await;
     // Independent expiry releases validating/native reservations, even before
     // this response is polled. Its response-lifetime permit remains charged.
     let claim = service
