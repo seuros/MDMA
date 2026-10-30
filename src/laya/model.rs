@@ -135,6 +135,7 @@ impl<B: Backend> DecisionModel<B> {
 
     /// Checked total of the workspace's logical tensor allocations. Attention
     /// scratch is reused across encoder/head layers, not allocated per layer.
+    #[cfg(feature = "service")]
     pub(crate) fn workspace_bytes(&self, n: usize, seq_len: usize, kmax: usize) -> Result<usize> {
         use crate::memory::{product, sum};
         let d = self.encoder.config().hidden_size;

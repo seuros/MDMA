@@ -34,7 +34,7 @@ pub(super) fn agent<B: Backend>(backend: &B) -> HybridAgent<B> {
     let file = fixture("qwen3", 12, 8).write();
     HybridAgent {
         model: Model::load(backend, &mut GgufModel::open(file.path()).unwrap()).unwrap(),
-        link: link::HybridLink::upload(backend, seed_weights(12)).unwrap(),
+        link: link::HybridLink::upload(backend, &seed_weights(12)).unwrap(),
         entry: 126,
         exit: 127,
     }
@@ -58,7 +58,7 @@ fn reference(weights: &Weights, hidden: &[f32]) -> Vec<f32> {
     let get = |name: &str| {
         weights.tensors[name]
             .iter()
-            .map(|&x| x as f64)
+            .map(|&x| f64::from(x))
             .collect::<Vec<_>>()
     };
     let norm = |x: &[f64], w: &[f64], bias: &[f64]| {
@@ -77,7 +77,7 @@ fn reference(weights: &Weights, hidden: &[f32]) -> Vec<f32> {
             .map(|(row, bias)| row.iter().zip(x).map(|(a, b)| a * b).sum::<f64>() + bias)
             .collect::<Vec<_>>()
     };
-    let h = hidden.iter().map(|&v| v as f64).collect::<Vec<_>>();
+    let h = hidden.iter().map(|&v| f64::from(v)).collect::<Vec<_>>();
     let x = norm(&h, &get("pre_ln.weight"), &get("pre_ln.bias"));
     let x = mat(&x, "proj1.weight", "proj1.bias");
     let erf = Tensor::from_vec(
@@ -112,7 +112,7 @@ pub(crate) fn link_reference_parity<B: Backend>(b: &B) {
             .map(|i| (i as f32 * 0.13).cos())
             .collect::<Vec<_>>();
         let want = reference(&weights, &hidden);
-        let link = link::HybridLink::upload(b, weights).unwrap();
+        let link = link::HybridLink::upload(b, &weights).unwrap();
         let mut ws = link.workspace(b).unwrap();
         let mut output = b.alloc(width * 4, Pool::Scratch).unwrap();
         link.apply(b, &upload(b, &hidden), &mut ws, &mut output)
@@ -130,13 +130,13 @@ fn hybridlink_matches_independent_reference() {
 fn malformed_adapter_rejects_before_upload() {
     let mut weights = seed_weights(12);
     weights.tensors.get_mut("proj2.bias").unwrap()[0] = f32::NAN;
-    assert!(link::HybridLink::upload(&NoUpload, weights).is_err());
+    assert!(link::HybridLink::upload(&NoUpload, &weights).is_err());
     let mut weights = seed_weights(12);
     weights.tensors.remove("post_ln.bias");
-    assert!(link::HybridLink::upload(&NoUpload, weights).is_err());
+    assert!(link::HybridLink::upload(&NoUpload, &weights).is_err());
     let mut weights = seed_weights(12);
     weights.tensors.get_mut("proj1.weight").unwrap().pop();
-    assert!(link::HybridLink::upload(&NoUpload, weights).is_err());
+    assert!(link::HybridLink::upload(&NoUpload, &weights).is_err());
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn released_hybridlink_checkpoint_matches_reference() {
         .collect::<Vec<_>>();
     let want = reference(&weights, &hidden);
     let b = CpuBackend;
-    let link = link::HybridLink::upload(&b, weights).unwrap();
+    let link = link::HybridLink::upload(&b, &weights).unwrap();
     let mut ws = link.workspace(&b).unwrap();
     let mut output = b.alloc(4096 * 4, Pool::Scratch).unwrap();
     link.apply(&b, &upload(&b, &hidden), &mut ws, &mut output)

@@ -40,6 +40,10 @@ struct PcAttn {
 }
 
 impl VulkanBackend {
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     pub(super) fn unary(&self, x: &mut VkBuf, value: f32, op: u32) -> Result<()> {
         let n = shape::elems("unary", x.len)? as u32;
         let pc = PcUnary {
@@ -52,6 +56,10 @@ impl VulkanBackend {
         self.launch("unary", &push(&pc), [n.div_ceil(UNARY_THREADS), 1, 1])
     }
 
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     pub(super) fn split_rope(
         &self,
         x: &mut VkBuf,
@@ -76,6 +84,10 @@ impl VulkanBackend {
         )
     }
 
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     pub(super) fn attention(
         &self,
         q: &VkBuf,

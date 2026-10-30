@@ -56,6 +56,7 @@ pub(super) fn probe(instance: &ash::Instance, pdev: vk::PhysicalDevice) -> Resul
 }
 
 impl VulkanBackend {
+    #[must_use]
     pub fn with_tiled_attention(self, on: bool) -> Self {
         self.set_tiled_attention(on);
         self
@@ -64,7 +65,7 @@ impl VulkanBackend {
     pub fn set_tiled_attention(&self, on: bool) {
         self.modes.change(|| {
             self.tiled_attention
-                .store(on && self.tiled_attention_available(), Ordering::Relaxed)
+                .store(on && self.tiled_attention_available(), Ordering::Relaxed);
         });
     }
 

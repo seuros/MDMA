@@ -17,7 +17,7 @@ fn engine() -> Engine<CpuBackend> {
         vocab.remove(&format!("t{id}"));
         vocab.insert(token.into(), id);
     }
-    let tokenizer = test_tokenizer(vocab);
+    let tokenizer = test_tokenizer(&vocab);
     let controls = Controls::load(&tokenizer).unwrap();
     let backend = Arc::new(CpuBackend);
     let agent = Arc::new(crate::model::hybrid_agent::tests::agent(&*backend));
@@ -155,11 +155,11 @@ fn tokenizer_roundtrips_text_and_rejects_missing_controls() {
     let ids = e.encode("t1 <think>").unwrap();
     assert_eq!(ids, [1, 120]);
     assert_eq!(e.decode(&ids).unwrap(), "t1 <think>");
-    let tokenizer = test_tokenizer(std::collections::HashMap::from([("t0".into(), 0)]));
+    let tokenizer = test_tokenizer(&std::collections::HashMap::from([("t0".into(), 0)]));
     assert!(Controls::load(&tokenizer).is_err());
 }
 
-fn test_tokenizer(vocab: std::collections::HashMap<String, u32>) -> Tokenizer {
+fn test_tokenizer(vocab: &std::collections::HashMap<String, u32>) -> Tokenizer {
     let json = serde_json::json!({
         "version": "1.0", "truncation": null, "padding": null,
         "added_tokens": [], "normalizer": null,

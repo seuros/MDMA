@@ -57,7 +57,7 @@ impl VulkanBackend {
                 "vulkan: disable int8 before f16 calibration".into(),
             ));
         }
-        let n_ctx = model.config().n_ctx.min(256).max(PROBE_TOKENS);
+        let n_ctx = model.config().n_ctx.clamp(PROBE_TOKENS, 256);
         let tokens: Vec<u32> = (0..PROBE_TOKENS as u32)
             .map(|i| 1 + (i * 7919 + 13) % 1000)
             .collect();

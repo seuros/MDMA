@@ -70,7 +70,7 @@ impl<B: Backend> HybridAgent<B> {
             }
         }
         let model = qwen::hf::load(backend, &tensors, config)?;
-        let link = link::HybridLink::upload(backend, weights)?;
+        let link = link::HybridLink::upload(backend, &weights)?;
         Ok(Self {
             model,
             link,
@@ -117,7 +117,7 @@ impl<B: Backend> HybridAgent<B> {
         }
         let (entry, exit) = anchors(directory, vocab)?;
         let weights = weights::Weights::load(directory, config.n_embd)?;
-        let link = link::HybridLink::upload(backend, weights)?;
+        let link = link::HybridLink::upload(backend, &weights)?;
         let model = Model::load(backend, backbone)?;
         Ok(Self {
             model,

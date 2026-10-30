@@ -2,16 +2,20 @@ use super::Tokenizer;
 use crate::backend::test_support::fixture;
 use crate::gguf::GgufModel;
 
+// Fixtures for the session tests.
+#[cfg(feature = "service")]
 pub(crate) fn tiny_tokenizer() -> Tokenizer {
     tiny_tokenizer_with_eos(None)
 }
 
+#[cfg(feature = "service")]
 pub(crate) fn tiny_tokenizer_with_stop(stop_id: u32) -> Tokenizer {
     let mut tokenizer = tiny_tokenizer();
     tokenizer.stop_ids.push(stop_id);
     tokenizer
 }
 
+#[cfg(feature = "service")]
 pub(crate) fn tiny_tokenizer_with_decode_piece(id: u32, piece: String) -> Tokenizer {
     let mut tokenizer = tiny_tokenizer();
     // Deliberately adversarial decode table for oversized native event tests.
@@ -20,6 +24,7 @@ pub(crate) fn tiny_tokenizer_with_decode_piece(id: u32, piece: String) -> Tokeni
     tokenizer
 }
 
+#[cfg(feature = "service")]
 pub(crate) fn tiny_tokenizer_with_eos(eos_id: Option<u32>) -> Tokenizer {
     let pieces: Vec<String> = (0u8..128).map(|b| (b as char).to_string()).collect();
     let piece_to_id = pieces

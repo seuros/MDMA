@@ -3,6 +3,7 @@
 //! The default build is an in-process library. Enable `service` for the
 //! optional mTLS gRPC service and `cli` for command-line frontends.
 
+#[cfg(any(feature = "service", test))]
 mod artifact;
 pub mod backend;
 pub mod cache;

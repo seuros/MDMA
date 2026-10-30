@@ -301,10 +301,12 @@ fn cache_mode(mode: Option<std::ffi::OsString>) -> io::Result<String> {
     Ok(mode)
 }
 
+#[cfg(feature = "service")]
 pub(crate) fn require_original_source() -> io::Result<()> {
     original_source_policy(std::env::var_os("MDMA_CACHE"))
 }
 
+#[cfg(any(feature = "service", test))]
 fn original_source_policy(mode: Option<std::ffi::OsString>) -> io::Result<()> {
     if cache_mode(mode)? == "required" {
         return Err(io::Error::other(

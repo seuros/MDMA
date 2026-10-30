@@ -1,6 +1,20 @@
 //! Minimal native inventory harness, without inference dependencies.
 use usage_rs::Cli;
 
+// `info` reads the instruction sets through `mdma::backend::cpu::isa`, a
+// std-only module this harness builds and re-exports at that path.
+extern crate self as mdma;
+
+#[allow(dead_code, unused_imports, unused_macros)] // Only `isa()` serves `info`.
+#[path = "../../src/backend/cpu/isa.rs"]
+mod isa;
+
+mod backend {
+    pub mod cpu {
+        pub use crate::isa::isa;
+    }
+}
+
 #[path = "../../src/bin/mdma/info.rs"]
 mod info;
 

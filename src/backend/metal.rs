@@ -310,6 +310,10 @@ impl MetalBackend {
         self.device.name().to_string()
     }
 
+    #[cfg_attr(
+        not(any(feature = "service", test)),
+        expect(dead_code, reason = "captured by the service registry")
+    )]
     pub(crate) fn federation_profile(
         &self,
     ) -> std::io::Result<crate::federation::profile::gpu::Gpu> {

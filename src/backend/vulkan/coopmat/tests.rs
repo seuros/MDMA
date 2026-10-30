@@ -149,7 +149,7 @@ fn quantize_matches_q8_scale_rounding_and_integer_sums() {
 }
 
 fn weights(dtype: GgmlDType, rows: usize, n_in: usize) -> Vec<u8> {
-    let bb = crate::backend::dtype_code::block_bytes(dtype) as usize;
+    let bb = crate::backend::dtype_code::block_bytes(dtype).cast_unsigned() as usize;
     let mut raw: Vec<u8> = (0..rows * n_in / 256 * bb)
         .map(|i| ((i.wrapping_mul(2654435761) >> 13) & 255) as u8)
         .collect();

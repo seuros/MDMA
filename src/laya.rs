@@ -6,9 +6,11 @@ pub mod calibrate;
 pub mod config;
 pub mod model;
 pub mod predictor;
+#[cfg(feature = "service")]
 mod sources;
 
 /// The digest a frozen load of this checkpoint would report.
+#[cfg(feature = "service")]
 pub(crate) fn artifact_id(dir: &std::path::Path) -> std::io::Result<crate::artifact::ArtifactId> {
     sources::Sources::capture(dir).map(|sources| sources.id())
 }

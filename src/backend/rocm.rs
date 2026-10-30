@@ -222,6 +222,10 @@ impl HipBackend {
         })
     }
 
+    #[cfg_attr(
+        not(feature = "service"),
+        expect(dead_code, reason = "captured by the service registry")
+    )]
     pub(crate) fn federation_profile(
         &self,
     ) -> std::io::Result<crate::federation::profile::gpu::Gpu> {

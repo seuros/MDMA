@@ -54,6 +54,7 @@ impl GgufModel {
     /// (FreeBSD, macOS), the unlink may change its ctime later: on UFS soft
     /// updates while it is being read. So only writes, which change its
     /// length or mtime, count as changes.
+    #[cfg(feature = "service")]
     pub(crate) fn from_private(file: File) -> Result<Self> {
         Self::read(file, true)
     }

@@ -63,8 +63,8 @@ pub(in crate::model) fn validate<B: Backend>(
         rope_theta: float(&rope["rope_theta"])?,
     };
     let vocab = integer("vocab_size")?;
-    if c.head_dim % 2 != 0
-        || c.n_heads % c.n_kv_heads != 0
+    if !c.head_dim.is_multiple_of(2)
+        || !c.n_heads.is_multiple_of(c.n_kv_heads)
         || c.n_ctx > u32::MAX as usize
         || vocab > u32::MAX as usize
         || b.max_head_dim().is_some_and(|max| c.head_dim > max)
@@ -147,13 +147,17 @@ fn floats(tensor: &TensorView<'_>) -> Result<Vec<f32>> {
     let data = tensor.data();
     let values = match tensor.dtype() {
         Dtype::F32 => data
-            .chunks_exact(4)
-            .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|v| f32::from_le_bytes(*v))
             .collect::<Vec<_>>(),
         Dtype::F16 | Dtype::BF16 => data
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|v| {
-                let bits = u16::from_le_bytes(v.try_into().unwrap());
+                let bits = u16::from_le_bytes(*v);
                 if tensor.dtype() == Dtype::BF16 {
                     half::bf16::from_bits(bits).to_f32()
                 } else {

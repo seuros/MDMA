@@ -28,6 +28,7 @@ impl<B: Backend> Predictor<B> {
         Self::from_sources(backend, encoder, agent, tokenizer, &bytes)
     }
 
+    #[cfg(feature = "service")]
     pub(crate) fn load_frozen(
         backend: B,
         dir: &Path,
@@ -148,6 +149,7 @@ impl<B: Backend> Predictor<B> {
 
     /// Peak logical tensor workspace. Weight, tokenizer/JSON and private or
     /// transient backend allocations are outside this reservation.
+    #[cfg(feature = "service")]
     pub(crate) fn prepared_workspace_bytes(&self, prepared: &[(Question, Item)]) -> Result<usize> {
         let mut peak = 0;
         for chunk in prepared.chunks(self.batch_size) {

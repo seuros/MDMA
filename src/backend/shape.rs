@@ -56,6 +56,7 @@ pub fn rank2(op: &str, shape: &[usize]) -> Result<(usize, usize)> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Matmul {
     pub n_out: usize,
     pub n_in: usize,

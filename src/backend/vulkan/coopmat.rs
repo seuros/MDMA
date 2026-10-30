@@ -147,6 +147,10 @@ struct PcQuantize {
 }
 
 impl super::VulkanBackend {
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     pub(super) fn qmatmul_int8(
         &self,
         w: &super::QWeight<super::VkBuf>,
@@ -166,7 +170,7 @@ impl super::VulkanBackend {
         // Shader addresses are u64, but indices into each buffer are u32.
         u32::try_from(bytes / 4).map_err(|_| Error::SizeOverflow)?;
         let weight_bytes = (n_in / 256)
-            .checked_mul(super::dtype_code::block_bytes(w.dtype) as usize)
+            .checked_mul(super::dtype_code::block_bytes(w.dtype).cast_unsigned() as usize)
             .and_then(|row| row.checked_mul(n_out))
             .ok_or(Error::SizeOverflow)?;
         u32::try_from(weight_bytes).map_err(|_| Error::SizeOverflow)?;
@@ -181,8 +185,8 @@ impl super::VulkanBackend {
             n_out: u32::try_from(n_out).map_err(|_| Error::SizeOverflow)?,
             n_in: u32::try_from(n_in).map_err(|_| Error::SizeOverflow)?,
             n_tokens: u32::try_from(n_tokens).map_err(|_| Error::SizeOverflow)?,
-            dtype: code as u32,
-            block_bytes: super::dtype_code::block_bytes(w.dtype) as u32,
+            dtype: code.cast_unsigned(),
+            block_bytes: super::dtype_code::block_bytes(w.dtype).cast_unsigned(),
         };
         // Hold across both dispatches: another matmul cannot overwrite its Q8
         // input between quantization and consumption. Queue barriers order reuse.

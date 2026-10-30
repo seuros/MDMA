@@ -125,7 +125,7 @@ fn bench_decode() {
 /// The 7B decode matvec shapes, each timed alone: the bandwidth bound is
 /// what a decode step is made of.
 #[test]
-#[ignore]
+#[ignore = "benchmark: cargo test --release --features vulkan bench_qmatmul -- --ignored --nocapture"]
 fn bench_qmatmul() {
     let gpu = gpu();
     for (dtype, n_out, n_in) in [
@@ -136,7 +136,7 @@ fn bench_qmatmul() {
         (GgmlDType::Q6K, 4096, 11008),
         (GgmlDType::Q6K, 32000, 4096),
     ] {
-        let bb = crate::backend::dtype_code::block_bytes(dtype) as usize;
+        let bb = crate::backend::dtype_code::block_bytes(dtype).cast_unsigned() as usize;
         let w: Vec<u8> = (0..n_out * n_in / 256 * bb)
             .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
             .collect();
@@ -171,7 +171,7 @@ fn bench_qmatmul() {
 /// The same matvec over 32 distinct weight buffers in rotation (the
 /// model's access pattern: nothing stays cached between layers).
 #[test]
-#[ignore]
+#[ignore = "benchmark: cargo test --release --features vulkan bench_qmatmul_cold -- --ignored --nocapture"]
 fn bench_qmatmul_cold() {
     let gpu = gpu();
     let (n_out, n_in) = (11008usize, 4096usize);
@@ -228,7 +228,7 @@ fn bench_qmatmul_cold() {
     }
     gpu.download(&y_buf, 0, &mut out).unwrap();
     let us = start.elapsed().as_secs_f64() * 1e6 / (4 * n_bufs) as f64;
-    let mb = n_bufs * w.len() >> 20;
+    let mb = (n_bufs * w.len()) >> 20;
     eprintln!(
         "vulkan Q4K gemv {n_out}x{n_in} cold over {n_bufs} bufs ({mb} MB): {us:.0} us, {:.0} GB/s",
         w.len() as f64 / us / 1e3
@@ -456,7 +456,7 @@ fn f16_staged_prefill_error_on_real_rows() {
 /// One prefill matmul of the 7B FFN shape on 64 tokens, timed alone:
 /// the batched kernel's rate without the rest of the model.
 #[test]
-#[ignore]
+#[ignore = "benchmark: cargo test --release --features vulkan bench_gemm -- --ignored --nocapture"]
 fn bench_gemm() {
     let gpu =
         gpu().with_f16_weights(std::env::var_os("MDMA_VK_F16_WEIGHTS").is_some_and(|v| v == "1"));
@@ -467,7 +467,7 @@ fn bench_gemm() {
     } else {
         (GgmlDType::Q4K, 14336, 4096, 64)
     };
-    let bb = crate::backend::dtype_code::block_bytes(dtype) as usize;
+    let bb = crate::backend::dtype_code::block_bytes(dtype).cast_unsigned() as usize;
     let w: Vec<u8> = (0..n_out * n_in / 256 * bb)
         .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
         .collect();

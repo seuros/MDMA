@@ -22,7 +22,7 @@ pub(super) struct Workspace<B: Backend> {
 }
 
 impl<B: Backend> HybridLink<B> {
-    pub fn upload(b: &B, weights: Weights) -> Result<Self> {
+    pub fn upload(b: &B, weights: &Weights) -> Result<Self> {
         weights.validate()?;
         let upload = |name: &str| {
             let values = &weights.tensors[name];

@@ -1,7 +1,6 @@
 //! Local execution-profile provenance. Neither permission nor remote attestation.
 use super::canonical_json::Value;
 use crate::cache::{Stamp, fingerprint};
-use sha2::{Digest, Sha256};
 use std::{fs::File, io, sync::Arc};
 
 mod executable;
@@ -71,6 +70,7 @@ impl ExecutionProfile {
         self.executor.current() && self.gpu.as_ref().is_none_or(gpu::Gpu::current)
     }
 
+    #[cfg(any(feature = "service", test))]
     pub(crate) fn gpu(executor: Arc<ExecutorIdentity>, gpu: gpu::Gpu) -> Self {
         let manifest = Value::object([
             (
@@ -87,18 +87,15 @@ impl ExecutionProfile {
             ("modes".into(), gpu.modes.clone()),
         ])
         .expect("fixed unique GPU profile fields");
-        let id = format!(
-            "sha256:{}",
-            hex::encode(Sha256::digest(manifest.encode().as_bytes()))
-        );
         Self {
-            id,
+            id: manifest_id(&manifest),
             manifest,
             executor,
             gpu: Some(gpu),
         }
     }
 
+    #[cfg(any(feature = "service", test))]
     pub(crate) fn cpu(executor: Arc<ExecutorIdentity>, laya: bool) -> Self {
         // Vocabulary is fixed by the actual CpuBackend implementation, not
         // caller strings/device labels/environment claims. Geometry, source
@@ -201,17 +198,23 @@ impl ExecutionProfile {
             ("modes".into(), modes),
         ])
         .expect("fixed unique profile fields");
-        let id = format!(
-            "sha256:{}",
-            hex::encode(Sha256::digest(manifest.encode().as_bytes()))
-        );
         Self {
-            id,
+            id: manifest_id(&manifest),
             manifest,
             executor,
             gpu: None,
         }
     }
+}
+
+/// The SHA-256 of the canonical manifest names the profile.
+#[cfg(any(feature = "service", test))]
+fn manifest_id(manifest: &Value) -> String {
+    use sha2::{Digest as _, Sha256};
+    format!(
+        "sha256:{}",
+        hex::encode(Sha256::digest(manifest.encode().as_bytes()))
+    )
 }
 
 #[cfg(test)]

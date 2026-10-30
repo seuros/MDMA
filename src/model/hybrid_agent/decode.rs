@@ -212,7 +212,7 @@ impl<'a, B: Backend> HybridDecoder<'a, B> {
 
     pub fn logits(&self) -> Result<Vec<f32>> {
         self.healthy()?;
-        if self.kv.len() == 0 {
+        if self.kv.is_empty() {
             return Err(unsupported("no logits before the first input"));
         }
         self.agent.model.download_logits(&self.backend, &self.ws)
@@ -221,7 +221,7 @@ impl<'a, B: Backend> HybridDecoder<'a, B> {
     /// Join queued device work without downloading the vocabulary-sized output.
     pub fn finish(&mut self) -> Result<()> {
         self.healthy()?;
-        if self.kv.len() == 0 {
+        if self.kv.is_empty() {
             return Err(unsupported("no work before the first input"));
         }
         self.poisoned = true;

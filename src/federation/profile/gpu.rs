@@ -1,12 +1,8 @@
 //! Concrete backend snapshots, never a capability asserted by `Backend` labels.
 use super::super::canonical_json::Value;
-use std::{
-    any::Any,
-    io,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 
 #[derive(Clone, Default)]
@@ -46,6 +42,10 @@ impl Health {
 }
 
 #[derive(Clone)]
+#[cfg_attr(
+    not(any(feature = "service", test)),
+    expect(dead_code, reason = "read by the service's execution profiles")
+)]
 pub(crate) struct Gpu {
     pub backend: &'static str,
     pub activation: &'static str,
@@ -58,13 +58,18 @@ pub(crate) struct Gpu {
 impl Gpu {
     #[cfg_attr(
         not(any(
-            all(feature = "metal", target_os = "macos"),
-            feature = "cuda",
-            feature = "rocm",
-            feature = "vulkan",
+            all(
+                feature = "service",
+                any(
+                    all(feature = "metal", target_os = "macos"),
+                    feature = "cuda",
+                    feature = "rocm",
+                    feature = "vulkan"
+                )
+            ),
             test
         )),
-        expect(dead_code, reason = "used by the GPU backends")
+        expect(dead_code, reason = "used by the GPU backends' service profiles")
     )]
     pub(crate) fn immutable(
         backend: &'static str,
@@ -110,11 +115,11 @@ impl Modes {
         change();
     }
 
-    pub(crate) fn capture(&self, make: impl FnOnce() -> Gpu) -> io::Result<Gpu> {
+    pub(crate) fn capture(&self, make: impl FnOnce() -> Gpu) -> std::io::Result<Gpu> {
         let revision = self
             .revision
             .lock()
-            .map_err(|_| io::Error::other("GPU mode lock poisoned"))?;
+            .map_err(|_| std::io::Error::other("GPU mode lock poisoned"))?;
         let mut gpu = make();
         gpu.revision = Some((self.revision.clone(), *revision));
         Ok(gpu)
@@ -123,13 +128,18 @@ impl Modes {
 
 #[cfg_attr(
     not(any(
-        all(feature = "metal", target_os = "macos"),
-        feature = "cuda",
-        feature = "rocm",
-        feature = "vulkan",
+        all(
+            feature = "service",
+            any(
+                all(feature = "metal", target_os = "macos"),
+                feature = "cuda",
+                feature = "rocm",
+                feature = "vulkan"
+            )
+        ),
         test
     )),
-    expect(dead_code, reason = "used by the GPU backends")
+    expect(dead_code, reason = "used by the GPU backends' service profiles")
 )]
 pub(crate) fn fields<const N: usize>(values: [(&str, String); N]) -> Value {
     Value::object(
@@ -152,7 +162,8 @@ pub(crate) fn fields<const N: usize>(values: [(&str, String); N]) -> Value {
         reason = "GPU builds return captured profiles"
     )
 )]
-pub(crate) fn capture(backend: &dyn Any) -> io::Result<Option<Gpu>> {
+#[cfg(feature = "service")]
+pub(crate) fn capture(backend: &dyn std::any::Any) -> std::io::Result<Option<Gpu>> {
     #[cfg(all(feature = "metal", target_os = "macos"))]
     if let Some(backend) = backend.downcast_ref::<crate::backend::metal::MetalBackend>() {
         return backend.federation_profile().map(Some);

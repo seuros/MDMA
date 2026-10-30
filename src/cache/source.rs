@@ -28,6 +28,7 @@ impl Stamp {
         })
     }
 
+    #[cfg(feature = "service")]
     pub const fn len(&self) -> u64 {
         self.len
     }

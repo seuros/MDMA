@@ -309,7 +309,8 @@ impl Drop for VulkanBackend {
             let staging = self.inner.pending.lock().unwrap().staging.take();
             drop(staging);
             drop(self.int8_scratch.get_mut().unwrap().take());
-            if let Some(prof) = self.inner.pending.lock().unwrap().profile.take() {
+            let profile = self.inner.pending.lock().unwrap().profile.take();
+            if let Some(prof) = profile {
                 let mut rows: Vec<_> = prof.into_iter().collect();
                 rows.sort_by_key(|(_, (_, t))| std::cmp::Reverse(*t));
                 for (name, (n, t)) in rows {
@@ -324,7 +325,8 @@ impl Drop for VulkanBackend {
             if d.device_wait_idle().is_err() {
                 return;
             }
-            self.inner.pending.lock().unwrap().submission = Default::default();
+            self.inner.pending.lock().unwrap().submission =
+                super::submission::Submission::default();
             self.inner.bury();
             for k in self.kernels.values() {
                 d.destroy_pipeline(k.pipeline, None);
@@ -697,7 +699,7 @@ impl VulkanBackend {
             device,
             mem,
             pending: Mutex::new(Pending {
-                submission: Default::default(),
+                submission: super::submission::Submission::default(),
                 staging: None,
                 profile: std::env::var_os("MDMA_VK_PROFILE")
                     .is_some_and(|v| v == "1")
@@ -717,14 +719,14 @@ impl VulkanBackend {
             device_type,
             f16_weights: AtomicBool::new(false),
             fused_norm: AtomicBool::new(
-                !std::env::var_os("MDMA_VK_FUSED_NORM").is_some_and(|v| v == "0"),
+                std::env::var_os("MDMA_VK_FUSED_NORM").is_none_or(|v| v != "0"),
             ),
             tiled_attention: AtomicBool::new(false),
             int8: AtomicU8::new(INT8_OFF),
             int8_scratch: Mutex::new(None),
             buffers: crate::memory::BufferBudget::default(),
-            modes: Default::default(),
-            health: Default::default(),
+            modes: crate::federation::profile::gpu::Modes::default(),
+            health: crate::federation::profile::gpu::Health::default(),
             identity: Arc::new(()),
         };
         let requested_f16 = std::env::var_os("MDMA_VK_F16_WEIGHTS").is_some_and(|v| v == "1");
@@ -734,7 +736,7 @@ impl VulkanBackend {
         }
         let requested = std::env::var_os("MDMA_VK_INT8");
         backend
-            .set_tiled_attention(!std::env::var_os("MDMA_VK_TILED_ATTN").is_some_and(|v| v == "0"));
+            .set_tiled_attention(std::env::var_os("MDMA_VK_TILED_ATTN").is_none_or(|v| v != "0"));
         if requested.as_ref().is_some_and(|v| v == "dot") {
             backend.set_int8_dot(true);
         } else if requested.as_ref().is_some_and(|v| v == "1") {
@@ -748,6 +750,10 @@ impl VulkanBackend {
         Ok(backend)
     }
 
+    #[cfg_attr(
+        not(feature = "service"),
+        expect(dead_code, reason = "captured by the service registry")
+    )]
     pub(crate) fn federation_profile(
         &self,
     ) -> std::io::Result<crate::federation::profile::gpu::Gpu> {
@@ -763,7 +769,7 @@ impl VulkanBackend {
         unsafe {
             self.inner
                 .instance
-                .get_physical_device_properties2(self.inner.pdev, &mut properties)
+                .get_physical_device_properties2(self.inner.pdev, &mut properties);
         };
         let properties = properties.properties;
         // SAFETY: deviceName, driverName and driverInfo are NUL-terminated within their fixed
@@ -818,6 +824,7 @@ impl VulkanBackend {
     /// Prefill with the f16-staged weight tile (the MDMA_VK_F16_WEIGHTS
     /// experiment), for tests that measure it without touching the env.
     /// Unavailable devices retain f32 staging.
+    #[must_use]
     pub fn with_f16_weights(self, on: bool) -> Self {
         self.set_f16_weights(on);
         self
@@ -826,7 +833,7 @@ impl VulkanBackend {
     pub fn set_f16_weights(&self, on: bool) {
         self.modes.change(|| {
             self.f16_weights
-                .store(on && self.f16_weights_available(), Ordering::Relaxed)
+                .store(on && self.f16_weights_available(), Ordering::Relaxed);
         });
     }
 
@@ -842,6 +849,7 @@ impl VulkanBackend {
 
     /// Experimental Q4_K/Q6_K prefill with requantized Q8_1 activations.
     /// Unavailable devices retain their existing kernels.
+    #[must_use]
     pub fn with_int8(self, on: bool) -> Self {
         self.set_int8(on);
         self
@@ -873,6 +881,7 @@ impl VulkanBackend {
 
     /// Force the RDNA2-compatible packed-dot path, including on newer GPUs.
     /// Missing accelerated signed 4x8 dot support leaves int8 disabled.
+    #[must_use]
     pub fn with_int8_dot(self, on: bool) -> Self {
         self.set_int8_dot(on);
         self
@@ -887,7 +896,7 @@ impl VulkanBackend {
                     INT8_OFF
                 },
                 Ordering::Relaxed,
-            )
+            );
         });
     }
 
@@ -1097,7 +1106,7 @@ impl VulkanBackend {
                 &mb,
                 &[],
                 &[],
-            )
+            );
         };
     }
 
@@ -1203,7 +1212,7 @@ impl VulkanBackend {
         // its destruction to the graveyard.
         unsafe {
             self.dev()
-                .cmd_copy_buffer(self.cmd, src.buffer, dst.buffer, &region)
+                .cmd_copy_buffer(self.cmd, src.buffer, dst.buffer, &region);
         };
         self.barrier();
         Ok(())
@@ -1215,6 +1224,10 @@ impl VulkanBackend {
         self.launch_labeled(name, push, grid, name)
     }
 
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     fn launch_binary_f32(
         &self,
         op: &'static str,
@@ -1300,7 +1313,9 @@ fn push<T: Copy>(v: &T) -> Vec<u8> {
     // SAFETY: T is a plain #[repr(C)] struct of integers/floats; its bytes are read once.
     // Caveat: T is not bounded to padding-free types, and PcElem, PcRope and PcGemv carry
     // 4 trailing padding bytes that are copied into `out` uninitialized.
-    unsafe { std::ptr::copy_nonoverlapping((v as *const T).cast::<u8>(), out.as_mut_ptr(), n) };
+    unsafe {
+        std::ptr::copy_nonoverlapping(std::ptr::from_ref::<T>(v).cast::<u8>(), out.as_mut_ptr(), n);
+    };
     out
 }
 
@@ -1427,7 +1442,7 @@ impl Backend for VulkanBackend {
         unsafe {
             self.inner
                 .instance
-                .get_physical_device_memory_properties2(self.inner.pdev, &mut properties)
+                .get_physical_device_memory_properties2(self.inner.pdev, &mut properties);
         };
         let heap = self.inner.mem.memory_types[self.device_type as usize].heap_index as usize;
         let free = budget.heap_budget[heap].saturating_sub(budget.heap_usage[heap]);
@@ -1515,7 +1530,7 @@ impl Backend for VulkanBackend {
             // TRANSFER_DST usage, and offset 0 with WHOLE_SIZE meets the 4-byte alignment rules.
             unsafe {
                 self.dev()
-                    .cmd_fill_buffer(self.cmd, buf.buffer, 0, vk::WHOLE_SIZE, 0)
+                    .cmd_fill_buffer(self.cmd, buf.buffer, 0, vk::WHOLE_SIZE, 0);
             };
             self.barrier();
         }
@@ -1559,7 +1574,7 @@ impl Backend for VulkanBackend {
             // covers. sync() waited for recorded work and its HOST_READ barrier made device writes
             // visible; `&src` rules out a concurrent kernel writing it (writes need `&mut`).
             unsafe {
-                std::ptr::copy_nonoverlapping(src.ptr.add(offset), dst.as_mut_ptr(), dst.len())
+                std::ptr::copy_nonoverlapping(src.ptr.add(offset), dst.as_mut_ptr(), dst.len());
             };
             return Ok(());
         }
@@ -1625,8 +1640,8 @@ impl Backend for VulkanBackend {
             n_out: n_out as u32,
             n_in: n_in as u32,
             n_tokens: n_tokens as u32,
-            dtype: code as u32,
-            block_bytes: dtype_code::block_bytes(w.dtype) as u32,
+            dtype: code.cast_unsigned(),
+            block_bytes: dtype_code::block_bytes(w.dtype).cast_unsigned(),
         };
         // Q4_K/Q6_K: one 64-lane workgroup per GEMV_NR rows for one token
         // (decode), per GEMM_BM x GEMM_BN output tile for several
@@ -1668,7 +1683,7 @@ impl Backend for VulkanBackend {
         let shape::Embed { n_embd, .. } = shape::embed(&table.shape, token_ids, out.len / 4)?;
         shape::kquant_aligned("embed", table.dtype, n_embd)?;
         let code = dtype_code::decoder_code(table.dtype)?;
-        let ids: Vec<i32> = token_ids.iter().map(|id| *id as i32).collect();
+        let ids: Vec<i32> = token_ids.iter().map(|id| id.cast_signed()).collect();
         // A fresh host-visible buffer nothing pending can reference:
         // written directly, no flush. Dropped at the end of this call, it
         // waits in the graveyard until the dispatch has run.
@@ -1676,7 +1691,7 @@ impl Backend for VulkanBackend {
         // SAFETY: `id_buf` was just created mapped with len ids.len() * 4, exactly the bytes
         // of `ids`; it is a separate allocation and nothing has recorded it yet.
         unsafe {
-            std::ptr::copy_nonoverlapping(ids.as_ptr().cast::<u8>(), id_buf.ptr, ids.len() * 4)
+            std::ptr::copy_nonoverlapping(ids.as_ptr().cast::<u8>(), id_buf.ptr, ids.len() * 4);
         };
         let pc = PcEmbed {
             table: table.buf.addr,
@@ -1684,8 +1699,8 @@ impl Backend for VulkanBackend {
             o: out.addr,
             n_embd: n_embd as u32,
             n_tokens: token_ids.len() as u32,
-            dtype: code as u32,
-            block_bytes: dtype_code::block_bytes(table.dtype) as u32,
+            dtype: code.cast_unsigned(),
+            block_bytes: dtype_code::block_bytes(table.dtype).cast_unsigned(),
         };
         self.launch(
             "embed",
@@ -1735,12 +1750,13 @@ impl Backend for VulkanBackend {
             n_q_heads,
             n_kv_heads,
         } = shape::rope(spec, q.len / 4, k.len / 4, n_tokens)?;
-        let (n_q, n_kv) = (n_q_heads as i32, n_kv_heads as i32);
+        let int = |n: usize| i32::try_from(n).map_err(|_| Error::SizeOverflow);
+        let (n_q, n_kv) = (int(n_q_heads)?, int(n_kv_heads)?);
         let pc = PcRope {
             q: q.addr,
             k: k.addr,
-            pos: pos as i32,
-            head_dim: spec.head_dim as i32,
+            pos: pos.cast_signed(),
+            head_dim: int(spec.head_dim)?,
             n_q,
             n_kv,
             theta: spec.theta,
@@ -1751,7 +1767,7 @@ impl Backend for VulkanBackend {
             &push(&pc),
             [
                 pairs.div_ceil(ROPE_PAIR_THREADS),
-                (n_q + n_kv) as u32,
+                (n_q + n_kv).cast_unsigned(),
                 n_tokens as u32,
             ],
         )

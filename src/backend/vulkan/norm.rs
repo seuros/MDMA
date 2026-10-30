@@ -14,6 +14,7 @@ struct PcAddNorm {
 }
 
 impl VulkanBackend {
+    #[must_use]
     pub fn with_fused_norm(self, on: bool) -> Self {
         self.set_fused_norm(on);
         self
@@ -28,6 +29,10 @@ impl VulkanBackend {
         self.fused_norm.load(Ordering::Relaxed)
     }
 
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "the kernel writes its output through the device address; `&mut` keeps it exclusive"
+    )]
     pub(super) fn residual_norm(
         &self,
         w: &VkBuf,
