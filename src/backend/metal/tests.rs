@@ -7,8 +7,8 @@ use std::{assert_matches, sync::OnceLock};
 mod batching;
 mod benchmarks;
 mod fusion;
-mod prefill;
 mod hybrid;
+mod prefill;
 
 #[test]
 fn host_and_shader_use_shared_dtype_tags() {

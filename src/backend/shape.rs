@@ -23,7 +23,9 @@ pub fn elems(op: &str, bytes: usize) -> Result<usize> {
 
 pub fn argmax(n: usize, index_bytes: usize) -> Result<()> {
     if n == 0 || n > u32::MAX as usize || index_bytes != size_of::<u32>() {
-        return Err(err("argmax requires a nonempty u32-indexable vector and one u32 output".into()));
+        return Err(err(
+            "argmax requires a nonempty u32-indexable vector and one u32 output".into(),
+        ));
     }
     Ok(())
 }

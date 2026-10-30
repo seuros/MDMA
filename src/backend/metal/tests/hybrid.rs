@@ -18,18 +18,40 @@ fn layernorm_and_gelu_preserve_canaries_and_match_cpu() {
         for use_bias in [false, true] {
             let mut want = fbuf(&cpu, &vec![12345.0; x.len() + 7]);
             let mut got = fbuf(g, &vec![12345.0; x.len() + 7]);
-            cpu.layernorm(&fbuf(&cpu, &w), use_bias.then(|| fbuf(&cpu, &bias)).as_ref(),
-                &fbuf(&cpu, &x), &mut want, 1e-5).unwrap();
-            g.layernorm(&fbuf(g, &w), use_bias.then(|| fbuf(g, &bias)).as_ref(),
-                &fbuf(g, &x), &mut got, 1e-5).unwrap();
-            close(&read(g, &got, x.len() + 7), &read(&cpu, &want, x.len() + 7), 3e-6, 3e-6);
+            cpu.layernorm(
+                &fbuf(&cpu, &w),
+                use_bias.then(|| fbuf(&cpu, &bias)).as_ref(),
+                &fbuf(&cpu, &x),
+                &mut want,
+                1e-5,
+            )
+            .unwrap();
+            g.layernorm(
+                &fbuf(g, &w),
+                use_bias.then(|| fbuf(g, &bias)).as_ref(),
+                &fbuf(g, &x),
+                &mut got,
+                1e-5,
+            )
+            .unwrap();
+            close(
+                &read(g, &got, x.len() + 7),
+                &read(&cpu, &want, x.len() + 7),
+                3e-6,
+                3e-6,
+            );
         }
         let x = x.iter().map(|v| v * 5.0).collect::<Vec<_>>();
         let mut want = fbuf(&cpu, &vec![12345.0; x.len() + 7]);
         let mut got = fbuf(g, &vec![12345.0; x.len() + 7]);
         cpu.gelu(&fbuf(&cpu, &x), &mut want).unwrap();
         g.gelu(&fbuf(g, &x), &mut got).unwrap();
-        close(&read(g, &got, x.len() + 7), &read(&cpu, &want, x.len() + 7), 2e-6, 2e-6);
+        close(
+            &read(g, &got, x.len() + 7),
+            &read(&cpu, &want, x.len() + 7),
+            2e-6,
+            2e-6,
+        );
     }
 }
 

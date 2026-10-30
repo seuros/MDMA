@@ -768,7 +768,14 @@ impl Backend for MetalBackend {
         }
     }
 
-    fn layernorm(&self, w: &MetalBuf, bias: Option<&MetalBuf>, x: &MetalBuf, y: &mut MetalBuf, eps: f32) -> Result<()> {
+    fn layernorm(
+        &self,
+        w: &MetalBuf,
+        bias: Option<&MetalBuf>,
+        x: &MetalBuf,
+        y: &mut MetalBuf,
+        eps: f32,
+    ) -> Result<()> {
         self.hybrid_layernorm(w, bias, x, y, eps)
     }
 

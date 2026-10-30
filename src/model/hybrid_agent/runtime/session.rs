@@ -19,8 +19,18 @@ pub struct Session<B: Backend + 'static> {
 }
 
 impl<B: Backend + 'static> Session<B> {
-    pub(super) fn new(decoder: HybridDecoder<'static, B>, tokenizer: Arc<Tokenizer>, controls: Controls) -> Self {
-        Self { decoder, tokenizer, controls, in_think: false, ended: false }
+    pub(super) fn new(
+        decoder: HybridDecoder<'static, B>,
+        tokenizer: Arc<Tokenizer>,
+        controls: Controls,
+    ) -> Self {
+        Self {
+            decoder,
+            tokenizer,
+            controls,
+            in_think: false,
+            ended: false,
+        }
     }
 
     /// Append raw text without chat formatting or opening latent spans.
@@ -31,7 +41,9 @@ impl<B: Backend + 'static> Session<B> {
 
     pub fn append_tokens(&mut self, tokens: &[u32]) -> Result<()> {
         self.decoder.feed_text(tokens)?;
-        for &token in tokens { self.track_think(token); }
+        for &token in tokens {
+            self.track_think(token);
+        }
         self.ended = false;
         Ok(())
     }
@@ -42,7 +54,9 @@ impl<B: Backend + 'static> Session<B> {
     /// one position, including EOS and latent exits. Context exhaustion is an error.
     pub fn step(&mut self) -> Result<Option<Step>> {
         self.decoder.healthy()?;
-        if self.ended { return Ok(None); }
+        if self.ended {
+            return Ok(None);
+        }
         if self.decoder.in_latent_mode() {
             return Ok(Some(Step::Latent(self.decoder.latent_step()?)));
         }
@@ -53,7 +67,9 @@ impl<B: Backend + 'static> Session<B> {
 
     /// Current logits for a caller-owned sampler. Do not sample tokens while
     /// `in_latent_mode()` is true; use `step()` for continuous reasoning.
-    pub fn logits(&self) -> Result<Vec<f32>> { self.decoder.logits() }
+    pub fn logits(&self) -> Result<Vec<f32>> {
+        self.decoder.logits()
+    }
 
     /// Consume a caller-sampled token, applying the same control masks as `step`.
     pub fn token(&mut self, token_id: u32) -> Result<Step> {
@@ -63,18 +79,35 @@ impl<B: Backend + 'static> Session<B> {
         self.decoder.token(token_id)?;
         self.track_think(token_id);
         self.ended = self.controls.is_eos(token_id);
-        Ok(Step::Token { token_id, end_of_turn: self.ended })
+        Ok(Step::Token {
+            token_id,
+            end_of_turn: self.ended,
+        })
     }
 
-    pub fn position(&self) -> usize { self.decoder.position() }
-    pub fn in_latent_mode(&self) -> bool { self.decoder.in_latent_mode() }
-    pub fn is_end_of_turn(&self) -> bool { self.ended }
-    pub fn decode(&self, tokens: &[u32]) -> Result<String> { decode(&self.tokenizer, tokens) }
-    pub fn finish(&mut self) -> Result<()> { self.decoder.finish() }
+    pub fn position(&self) -> usize {
+        self.decoder.position()
+    }
+    pub fn in_latent_mode(&self) -> bool {
+        self.decoder.in_latent_mode()
+    }
+    pub fn is_end_of_turn(&self) -> bool {
+        self.ended
+    }
+    pub fn decode(&self, tokens: &[u32]) -> Result<String> {
+        decode(&self.tokenizer, tokens)
+    }
+    pub fn finish(&mut self) -> Result<()> {
+        self.decoder.finish()
+    }
 
     fn track_think(&mut self, token: u32) {
-        if token == self.controls.think { self.in_think = true; }
-        if token == self.controls.think_end { self.in_think = false; }
+        if token == self.controls.think {
+            self.in_think = true;
+        }
+        if token == self.controls.think_end {
+            self.in_think = false;
+        }
     }
 }
 
@@ -85,10 +118,15 @@ fn greedy(logits: &[f32], controls: Controls, in_think: bool) -> Result<u32> {
     let mut best = None;
     for (i, &value) in logits.iter().enumerate() {
         let token = u32::try_from(i).map_err(|_| crate::Error::SizeOverflow)?;
-        if !controls.allows(token, in_think) { continue; }
-        if best.is_none_or(|(_, maximum)| value > maximum) { best = Some((token, value)); }
+        if !controls.allows(token, in_think) {
+            continue;
+        }
+        if best.is_none_or(|(_, maximum)| value > maximum) {
+            best = Some((token, value));
+        }
     }
-    best.map(|(token, _)| token).ok_or_else(|| unsupported("no admissible text token"))
+    best.map(|(token, _)| token)
+        .ok_or_else(|| unsupported("no admissible text token"))
 }
 
 #[cfg(test)]

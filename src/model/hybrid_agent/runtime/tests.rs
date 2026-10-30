@@ -1,12 +1,18 @@
 use super::*;
 use crate::backend::{cpu::CpuBackend, test_support::close};
-use crate::model::hybrid_agent::{LatentStep, ExitReason};
+use crate::model::hybrid_agent::{ExitReason, LatentStep};
 
 fn engine() -> Engine<CpuBackend> {
-    let mut vocab = (0..128).map(|id| (format!("t{id}"), id)).collect::<std::collections::HashMap<_, _>>();
+    let mut vocab = (0..128)
+        .map(|id| (format!("t{id}"), id))
+        .collect::<std::collections::HashMap<_, _>>();
     for (token, id) in [
-        ("<think>", 120), ("</think>", 121), ("<|endoftext|>", 122),
-        ("<|im_end|>", 123), ("<latent>", 126), ("</latent>", 127),
+        ("<think>", 120),
+        ("</think>", 121),
+        ("<|endoftext|>", 122),
+        ("<|im_end|>", 123),
+        ("<latent>", 126),
+        ("</latent>", 127),
     ] {
         vocab.remove(&format!("t{id}"));
         vocab.insert(token.into(), id);
@@ -15,13 +21,26 @@ fn engine() -> Engine<CpuBackend> {
     let controls = Controls::load(&tokenizer).unwrap();
     let backend = Arc::new(CpuBackend);
     let agent = Arc::new(crate::model::hybrid_agent::tests::agent(&*backend));
-    Engine { agent, tokenizer: Arc::new(tokenizer), controls, backend }
+    Engine {
+        agent,
+        tokenizer: Arc::new(tokenizer),
+        controls,
+        backend,
+    }
 }
 
 #[test]
 fn owned_session_survives_engine_drop_and_resumes_complete_hybrid_kv() {
     let e = engine();
-    let mut session = e.session(32, LatentLimits { min_steps: 2, max_steps: 2 }).unwrap();
+    let mut session = e
+        .session(
+            32,
+            LatentLimits {
+                min_steps: 2,
+                max_steps: 2,
+            },
+        )
+        .unwrap();
     session.append("t1 <think>").unwrap();
     let agent_owner = Arc::downgrade(&e.agent);
     let backend_owner = Arc::downgrade(&e.backend);
@@ -31,28 +50,51 @@ fn owned_session_survives_engine_drop_and_resumes_complete_hybrid_kv() {
 
     session.token(126).unwrap();
     for steps in 1..=2 {
-        assert_eq!(session.step().unwrap(), Some(Step::Latent(LatentStep::Thought { steps })));
+        assert_eq!(
+            session.step().unwrap(),
+            Some(Step::Latent(LatentStep::Thought { steps }))
+        );
     }
     let before = session.position();
     assert!(session.append("t23 t29").is_err());
     assert_eq!(session.position(), before);
-    assert_eq!(session.step().unwrap(), Some(Step::Latent(LatentStep::Exit {
-        token: 127, steps: 2, reason: ExitReason::MaxSteps,
-    })));
+    assert_eq!(
+        session.step().unwrap(),
+        Some(Step::Latent(LatentStep::Exit {
+            token: 127,
+            steps: 2,
+            reason: ExitReason::MaxSteps,
+        }))
+    );
     session.append("t23 t29").unwrap();
     session.token(11).unwrap();
     session.finish().unwrap();
 
     let agent = agent_owner.upgrade().unwrap();
     let backend = backend_owner.upgrade().unwrap();
-    let mut reference = agent.decoder(&backend, 32, LatentLimits { min_steps: 2, max_steps: 2 }).unwrap();
+    let mut reference = agent
+        .decoder(
+            &backend,
+            32,
+            LatentLimits {
+                min_steps: 2,
+                max_steps: 2,
+            },
+        )
+        .unwrap();
     reference.feed_text(&[1, 120]).unwrap();
     reference.token(126).unwrap();
-    for _ in 0..3 { reference.latent_step().unwrap(); }
+    for _ in 0..3 {
+        reference.latent_step().unwrap();
+    }
     reference.feed_text(&[23, 29]).unwrap();
     reference.token(11).unwrap();
     assert_eq!(session.position(), reference.position());
-    close(&session.logits().unwrap(), &reference.logits().unwrap(), 1e-6);
+    close(
+        &session.logits().unwrap(),
+        &reference.logits().unwrap(),
+        1e-6,
+    );
     drop(reference);
     drop(agent);
     drop(backend);
@@ -66,7 +108,13 @@ fn eos_is_idempotent_and_external_turn_reopens_generation() {
     let e = engine();
     let mut session = e.session(16, LatentLimits::default()).unwrap();
     session.append("t1").unwrap();
-    assert_eq!(session.token(122).unwrap(), Step::Token { token_id: 122, end_of_turn: true });
+    assert_eq!(
+        session.token(122).unwrap(),
+        Step::Token {
+            token_id: 122,
+            end_of_turn: true
+        }
+    );
     let position = session.position();
     assert!(session.is_end_of_turn());
     assert_eq!(session.step().unwrap(), None);
@@ -85,7 +133,9 @@ fn sessions_share_only_immutable_weights_and_validate_before_mutating() {
     let e = engine();
     let mut a = e.session(8, LatentLimits::default()).unwrap();
     let mut b = e.session(8, LatentLimits::default()).unwrap();
-    for session in [&mut a, &mut b] { session.append("t1").unwrap(); }
+    for session in [&mut a, &mut b] {
+        session.append("t1").unwrap();
+    }
     let logits = b.logits().unwrap();
     for id in [121, 126, 127, 128] {
         assert!(a.token(id).is_err());

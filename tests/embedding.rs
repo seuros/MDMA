@@ -1,4 +1,7 @@
-use mdma::{backend::cpu::CpuBackend, hybrid_agent::{Engine, Session, Step}};
+use mdma::{
+    backend::cpu::CpuBackend,
+    hybrid_agent::{Engine, Session, Step},
+};
 
 #[test]
 fn public_embedding_types_are_owned_and_thread_safe_on_cpu() {

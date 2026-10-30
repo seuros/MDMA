@@ -315,7 +315,9 @@ impl Backend for CpuBackend {
                 index.0.copy_from_slice(&u32::MAX.to_ne_bytes());
                 return Ok(());
             }
-            if x[i] > x[best] { best = i; }
+            if x[i] > x[best] {
+                best = i;
+            }
         }
         index.0.copy_from_slice(&(best as u32).to_ne_bytes());
         Ok(())

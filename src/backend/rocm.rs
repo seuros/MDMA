@@ -440,13 +440,24 @@ impl Backend for HipBackend {
         Some(512)
     }
 
-    fn layernorm(&self, w: &HipBuf, bias: Option<&HipBuf>, x: &HipBuf, y: &mut HipBuf, eps: f32) -> Result<()> {
+    fn layernorm(
+        &self,
+        w: &HipBuf,
+        bias: Option<&HipBuf>,
+        x: &HipBuf,
+        y: &mut HipBuf,
+        eps: f32,
+    ) -> Result<()> {
         self.hybrid_layernorm(w, bias, x, y, eps)
     }
 
-    fn gelu(&self, x: &HipBuf, y: &mut HipBuf) -> Result<()> { self.hybrid_gelu(x, y) }
+    fn gelu(&self, x: &HipBuf, y: &mut HipBuf) -> Result<()> {
+        self.hybrid_gelu(x, y)
+    }
 
-    fn argmax(&self, x: &HipBuf, index: &mut HipBuf) -> Result<()> { self.hybrid_argmax(x, index) }
+    fn argmax(&self, x: &HipBuf, index: &mut HipBuf) -> Result<()> {
+        self.hybrid_argmax(x, index)
+    }
 
     fn scale(&self, x: &mut HipBuf, factor: f32) -> Result<()> {
         if !factor.is_finite() {

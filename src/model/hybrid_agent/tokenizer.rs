@@ -18,11 +18,14 @@ impl Tokenizer {
         let canonical = tokenizers::canonicalize_str(json).map_err(error)?;
         let inner = tokenizers::from_json(&canonical).map_err(error)?;
         let config: serde_json::Value = serde_json::from_str(&canonical).map_err(error)?;
-        let vocab = config["model"]["vocab"].as_object()
+        let vocab = config["model"]["vocab"]
+            .as_object()
             .ok_or_else(|| unsupported("HybridAgent requires a token-to-ID vocabulary"))?
             .iter()
             .map(|(token, id)| {
-                let id = id.as_u64().and_then(|v| u32::try_from(v).ok())
+                let id = id
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
                     .ok_or_else(|| unsupported("invalid tokenizer vocabulary ID"))?;
                 Ok((token.clone(), id))
             })
@@ -31,7 +34,9 @@ impl Tokenizer {
     }
 
     pub(super) fn token_to_id(&self, token: &str) -> Option<u32> {
-        self.inner.get_added_vocabulary().token_to_id(token)
+        self.inner
+            .get_added_vocabulary()
+            .token_to_id(token)
             .or_else(|| self.vocab.get(token).copied())
     }
 
@@ -42,7 +47,9 @@ impl Tokenizer {
             ..EncodeOptions::no_specials()
         };
         let mut ids = Vec::new();
-        self.inner.encode_into(text, &options, &mut ids).map_err(error)?;
+        self.inner
+            .encode_into(text, &options, &mut ids)
+            .map_err(error)?;
         Ok(ids.into_iter().map(u32::from).collect())
     }
 

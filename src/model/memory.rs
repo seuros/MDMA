@@ -2,9 +2,9 @@ use super::{Decoder, Model, ModelConfig};
 use crate::backend::{Backend, Error, Result};
 use crate::gguf::GgufModel;
 use crate::kv_cache::KvCache;
-use crate::memory::{NativeMemoryBudget, Reservation, product, sum};
 #[cfg(feature = "service")]
 use crate::memory::MemoryCategory;
+use crate::memory::{NativeMemoryBudget, Reservation, product, sum};
 #[cfg(feature = "service")]
 use std::sync::Arc;
 

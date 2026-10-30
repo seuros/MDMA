@@ -7,21 +7,39 @@ mod trace;
 fn force_exit(d: &mut HybridDecoder<'_, CpuBackend>) {
     let mut logits = vec![0f32; 128];
     logits[d.agent.exit as usize] = 1.0;
-    d.backend.upload(&mut d.ws.logits, 0, bytemuck::cast_slice(&logits)).unwrap();
+    d.backend
+        .upload(&mut d.ws.logits, 0, bytemuck::cast_slice(&logits))
+        .unwrap();
 }
 
 #[test]
 fn exit_checks_current_logits_and_minimum_before_injecting_next_vector() {
     let b = CpuBackend;
     let a = agent(&b);
-    let mut d = a.decoder(&b, 16, LatentLimits { min_steps: 2, max_steps: 4 }).unwrap();
+    let mut d = a
+        .decoder(
+            &b,
+            16,
+            LatentLimits {
+                min_steps: 2,
+                max_steps: 4,
+            },
+        )
+        .unwrap();
     d.token(a.entry).unwrap();
     for steps in 1..=2 {
         force_exit(&mut d);
         assert_eq!(d.latent_step().unwrap(), LatentStep::Thought { steps });
     }
     force_exit(&mut d);
-    assert_eq!(d.latent_step().unwrap(), LatentStep::Exit { token: a.exit, steps: 2, reason: ExitReason::Anchor });
+    assert_eq!(
+        d.latent_step().unwrap(),
+        LatentStep::Exit {
+            token: a.exit,
+            steps: 2,
+            reason: ExitReason::Anchor
+        }
+    );
     assert_eq!(d.position(), 4);
     assert!(!d.in_latent_mode());
     assert!(d.latent_step().is_err());
@@ -65,13 +83,30 @@ fn invalid_limits_fail_before_allocation_and_nonfinite_logits_poison_trajectory(
     let b = CpuBackend;
     let a = agent(&b);
     for (context, limits) in [
-        (0, LatentLimits::default()), (65, LatentLimits::default()),
-        (8, LatentLimits { min_steps: 2, max_steps: 1 }),
-        (8, LatentLimits { min_steps: 0, max_steps: 0 }),
-    ] { assert!(a.decoder(&b, context, limits).is_err()); }
+        (0, LatentLimits::default()),
+        (65, LatentLimits::default()),
+        (
+            8,
+            LatentLimits {
+                min_steps: 2,
+                max_steps: 1,
+            },
+        ),
+        (
+            8,
+            LatentLimits {
+                min_steps: 0,
+                max_steps: 0,
+            },
+        ),
+    ] {
+        assert!(a.decoder(&b, context, limits).is_err());
+    }
     let mut d = a.decoder(&b, 8, LatentLimits::default()).unwrap();
     d.token(a.entry).unwrap();
-    d.backend.upload(&mut d.ws.logits, 0, &f32::NAN.to_ne_bytes()).unwrap();
+    d.backend
+        .upload(&mut d.ws.logits, 0, &f32::NAN.to_ne_bytes())
+        .unwrap();
     assert!(d.latent_step().is_err());
     assert!(d.logits().is_err());
     assert!(d.feed_text(&[1]).is_err());
