@@ -1,6 +1,6 @@
 // Reference encoder ops: LayerNorm, GELU/ReLU, split-half RoPE and
 // bidirectional windowed attention over right-padded batches. Scalar,
-// f32 activations and accumulation.
+// f32 activations and accumulation, except LayerNorm's f64 row sums.
 use super::softmax_inplace;
 use crate::backend::{EncoderSpec, Result, shape};
 
@@ -15,8 +15,13 @@ pub(super) fn layernorm(
     shape::norm_epsilon(eps)?;
     shape::layernorm(dim, b.map(<[f32]>::len), x.len(), y.len())?;
     for (row, out) in x.chunks_exact(dim).zip(y.chunks_exact_mut(dim)) {
-        let mean = row.iter().sum::<f32>() / dim as f32;
-        let var = row.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / dim as f32;
+        // f64 sums, as ggml's norm: an f32 running sum drifts ~6e-6 over a 4096-wide row.
+        let mean = (row.iter().map(|&v| f64::from(v)).sum::<f64>() / dim as f64) as f32;
+        let var = (row
+            .iter()
+            .map(|&v| f64::from((v - mean) * (v - mean)))
+            .sum::<f64>()
+            / dim as f64) as f32;
         let scale = 1.0 / (var + eps).sqrt();
         for i in 0..dim {
             out[i] = (row[i] - mean) * scale * w[i] + b.map_or(0.0, |b| b[i]);
