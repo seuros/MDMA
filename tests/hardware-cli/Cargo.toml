@@ -16,9 +16,9 @@ name = "hardware_cli"
 path = "../hardware_cli.rs"
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.152", features = ["preserve_order"] }
-usage-rs = { version = "7.0.0", default-features = false, features = ["help", "diagnostics"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+usage-rs = { version = "7", default-features = false, features = ["help", "diagnostics"] }
 
 [dev-dependencies]
-tempfile = "3.27.0"
+tempfile = "3"

@@ -5,13 +5,13 @@ use crate::model::Model;
 use crate::sampler::{Sampler, SamplerConfig};
 use crate::tokenizer::Tokenizer;
 use rama::graceful::ShutdownGuard;
+use rama::stream::Stream;
+use rama::stream::wrappers::ReceiverStream;
 use state_machines::state_machine;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
-use tokio_stream::Stream;
-use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
 
 mod prefix;

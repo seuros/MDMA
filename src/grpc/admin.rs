@@ -11,7 +11,7 @@ use crate::session::CancelOnDrop;
 use rama::error::BoxError;
 use rama::extensions::{Extensions, ExtensionsRef, Ingress};
 use rama::http::grpc::{Request, Status};
-use tokio_stream::wrappers::ReceiverStream;
+use rama::stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
 
 /// Progress, then the outcome; dropping it cancels the push.

@@ -1,5 +1,7 @@
 use super::MdmaClient;
 use rama::Service;
+use rama::crypto::pki_types::pem::{Error as PemError, PemObject};
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
 use rama::error::{BoxError, extra::OpaqueError};
 use rama::http::client::EasyHttpConnectorBuilder;
 use rama::http::grpc::Status;
@@ -11,8 +13,6 @@ use rama::tls::client::{
     ClientAuth, ClientAuthData, TlsClientConfig, TlsServerTrust, TlsServerTrustAnchors,
 };
 use rama::tls::rustls::client::RustlsClientConfigExt;
-use rustls_pki_types::pem::{Error as PemError, PemObject};
-use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use std::path::Path;
 
 pub type Client = MdmaClient<Transport>;

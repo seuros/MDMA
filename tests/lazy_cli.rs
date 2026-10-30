@@ -16,11 +16,11 @@ use mdma::grpc::{
 };
 use process::{Process, command, free_port};
 use rama::http::grpc::{Code, Status};
+use rama::stream::StreamExt;
 use std::assert_matches;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 /// Bounds every RPC and every wait for a state change.
 const TIMEOUT: Duration = Duration::from_secs(30);

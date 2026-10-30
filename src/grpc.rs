@@ -18,11 +18,11 @@ pub(crate) use proto::mdma_server::Mdma;
 use rama::futures::FutureExt;
 use rama::graceful::WeakShutdownGuard;
 use rama::http::grpc::{Request, Response, Status};
+use rama::stream::{Stream, StreamExt};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::watch;
-use tokio_stream::{Stream, StreamExt};
 use tokio_util::sync::CancellationToken;
 
 pub use proto::SamplerConfig as SynthesizeSamplerConfig;

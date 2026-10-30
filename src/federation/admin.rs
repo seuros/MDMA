@@ -20,12 +20,13 @@ use super::{
 
 pub use super::push::Pushed;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use rama::error::BoxError;
-use rcgen::{
+use rama::crypto::dep::rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, DistinguishedName, DnType,
     ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SanType,
 };
-use rustls_pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+use rama::crypto::dep::x509_parser;
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+use rama::error::BoxError;
 use serde::{Deserialize, Serialize};
 use std::{
     fmt::Write as _,

@@ -12,6 +12,8 @@ use mdma::backend::cpu::CpuBackend;
 use mdma::grpc::{MdmaServer, MdmaService};
 use mdma::registry::Registry;
 use rama::Layer;
+use rama::crypto::pki_types::pem::{Error as PemError, PemObject};
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
 use rama::error::BoxError;
 use rama::futures::FutureExt;
 use rama::graceful::{Shutdown, ShutdownGuard};
@@ -20,8 +22,6 @@ use rama::rt::Executor;
 use rama::tcp::server::TcpListener;
 use rama::tls::rustls::server::TlsAcceptorLayer;
 use rama::tls::server::{ClientVerifyMode, ServerAuthData, TlsServerConfig};
-use rustls_pki_types::pem::{Error as PemError, PemObject};
-use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -83,7 +83,7 @@ where
         let ModelsSource::Dir { path, default } = &config.models else {
             return Err("control-only mode cannot load a model registry".into());
         };
-        let memory = mdma::memory::NativeMemoryBudget::new(config.native_tensor_bytes.unwrap_or_else(|| default_budget(backend_name)));
+        let memory = mdma::memory::NativeMemoryBudget::new(config.native_tensor_bytes.map_or_else(|| default_budget(backend_name), Ok)?);
         let options = mdma::registry::Options {
             // Unset: each model's trained context.
             n_ctx: config.n_ctx.unwrap_or(usize::MAX),
@@ -225,13 +225,14 @@ where
 
 /// The CPU backend has no device memory to check before a load, so the
 /// budget keeps a quarter of RAM for everything else.
-fn default_budget(backend_name: &str) -> usize {
+fn default_budget(backend_name: &str) -> Result<usize, String> {
     if backend_name != "cpu" {
-        return usize::MAX;
+        return Ok(usize::MAX);
     }
-    let mut system = sysinfo::System::new();
+    let mut system = sysinfo::System::new()
+        .map_err(|e| format!("RAM size unknown ({e}); set MDMA_NATIVE_TENSOR_BYTES"))?;
     system.refresh_memory();
-    usize::try_from(system.total_memory() / 4 * 3).unwrap_or(usize::MAX)
+    Ok(usize::try_from(system.total_memory() / 4 * 3).unwrap_or(usize::MAX))
 }
 
 /// The backend's GPU power-limit probe, if it has one (cuda, through NVML).

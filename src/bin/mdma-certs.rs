@@ -12,11 +12,11 @@
 //   MDMA_TLS_CERT=<dir>/server.pem
 //   MDMA_TLS_KEY=<dir>/server-key.pem
 //   MDMA_TLS_CA=<dir>/ca.pem
-use rama::error::BoxError;
-use rcgen::{
+use rama::crypto::dep::rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
     Issuer, KeyPair,
 };
+use rama::error::BoxError;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

@@ -8,7 +8,7 @@ mod fixture;
 mod process;
 
 use process::{Process, command, free_port};
-use rustls_pki_types::pem::PemObject;
+use rama::crypto::pki_types::{self, pem::PemObject};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -187,8 +187,8 @@ fn logged(log: &Path, line: &str) -> String {
     }
 }
 
-fn pem(certs: &Path, name: &str) -> Vec<rustls_pki_types::CertificateDer<'static>> {
-    rustls_pki_types::CertificateDer::pem_file_iter(certs.join(name))
+fn pem(certs: &Path, name: &str) -> Vec<pki_types::CertificateDer<'static>> {
+    pki_types::CertificateDer::pem_file_iter(certs.join(name))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap()

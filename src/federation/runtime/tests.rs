@@ -1,7 +1,7 @@
 use super::*;
 use crate::federation::config::{CaRoot, ControlPermissions, SigningKey, Window};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use rcgen::{
+use rama::crypto::dep::rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa, KeyPair,
     KeyUsagePurpose, SanType,
 };

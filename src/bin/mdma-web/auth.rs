@@ -1,6 +1,7 @@
 // Every request needs the startup token (then a cookie), a loopback Host, and
 // a same-origin Origin for writes.
 use rama::Service;
+use rama::crypto::dep::aws_lc_rs;
 use rama::error::BoxError;
 use rama::http::header::{self, HeaderMap, HeaderValue};
 use rama::http::{Body, Method, Request, Response, StatusCode};

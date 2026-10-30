@@ -180,7 +180,7 @@ impl Federation for Remote {
             vec![]
         };
         Ok(Response::new(Box::pin(
-            stream.chain(tokio_stream::iter(extra)),
+            stream.chain(rama::stream::iter(extra)),
         )))
     }
 }

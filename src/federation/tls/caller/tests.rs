@@ -1,9 +1,9 @@
 use super::*;
-use rcgen::{
+use rama::crypto::dep::rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa, KeyPair,
     KeyUsagePurpose,
 };
-use rustls_pki_types::PrivatePkcs8KeyDer;
+use rama::crypto::pki_types::PrivatePkcs8KeyDer;
 
 pub(crate) fn authenticated() -> (Caller, String) {
     let (connection, leaf, _) = connection(true, true);

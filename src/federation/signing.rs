@@ -4,7 +4,9 @@
 //! and `#3-catalog-exchange`.
 
 use crate::federation::canonical_json::Value;
-use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
+use rama::crypto::dep::aws_lc_rs::signature::{
+    ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey,
+};
 use std::collections::BTreeMap;
 
 /// The exact byte prefix of the catalog signature preimage, ending in one

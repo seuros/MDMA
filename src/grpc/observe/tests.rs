@@ -5,8 +5,8 @@ use crate::grpc::proto::{self, mdma_server::Mdma};
 use crate::memory::NativeMemoryBudget;
 use crate::registry::{Options, Registry, Source};
 use rama::graceful::Shutdown;
+use rama::stream::StreamExt;
 use std::sync::Arc;
-use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 
 /// Two names over one GGUF, loaded under an accounting-only budget.

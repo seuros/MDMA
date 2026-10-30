@@ -68,7 +68,7 @@ pub(crate) async fn push(
             send_file(&file, request, offset, &parts, &progress)
         });
         let response = client
-            .upload(tokio_stream::wrappers::ReceiverStream::new(stream))
+            .upload(rama::stream::wrappers::ReceiverStream::new(stream))
             .await;
         reader.await??;
         Ok::<_, BoxError>(Pushed {

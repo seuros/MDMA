@@ -5,13 +5,13 @@ use mdma::grpc::{
     WatchRequest,
 };
 use rama::graceful::{ShutdownGuard, WeakShutdownGuard};
+use rama::stream::StreamExt;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
-use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 
 const RECONNECT: std::ops::RangeInclusive<Duration> =

@@ -5,6 +5,7 @@ use crate::federation::{
     catalog,
     control::{FederationClient, IdentifyRequest, ScanCapabilitiesRequest},
 };
+use rama::crypto::dep::aws_lc_rs;
 use rama::http::{
     Body,
     grpc::{Code, Status},
@@ -344,7 +345,7 @@ async fn gpu_execution_probe() {
         trust::Action,
     };
     use rama::http::grpc::Request;
-    use tokio_stream::StreamExt;
+    use rama::stream::StreamExt;
     let cfg = Config::load(Path::new("runtime.toml")).unwrap();
     let store = Arc::new(Store::open(Path::new("probe-trust.json"), &cfg.server_id).unwrap());
     let own_key = store

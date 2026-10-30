@@ -8,6 +8,7 @@ use crate::federation::{
     trust::{Action, Store},
 };
 use rama::{
+    crypto::dep::aws_lc_rs,
     extensions::{Extensions, ExtensionsRef, Ingress as TransportIngress},
     http::grpc::{Request, Status},
 };

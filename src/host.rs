@@ -7,18 +7,23 @@ use sysinfo::{Disks, System};
 pub const MAX_FIELD_BYTES: usize = 128;
 
 /// `name` is the server's node name, `device` its accelerator or backend.
+/// sysinfo fails only on platforms it does not support; there the CPU and RAM
+/// read as unknown (empty, 0), like a device without memory figures.
 pub fn detect(name: &str, device: &str) -> Host {
-    let mut system = System::new();
-    system.refresh_memory();
-    // A full refresh: FreeBSD fills in the CPU brand only then.
-    system.refresh_cpu_all();
+    let system = System::new().ok().map(|mut system| {
+        system.refresh_memory();
+        // A full refresh: FreeBSD fills in the CPU brand only then.
+        system.refresh_cpu_all();
+        system
+    });
+    let cpu = system.as_ref().and_then(|system| system.cpus().first());
     Host {
         name: field(name),
         os: std::env::consts::OS.to_owned(),
         os_name: field(&os_name()),
         arch: field(&System::cpu_arch()),
-        cpu: field(system.cpus().first().map_or("", sysinfo::Cpu::brand)),
-        memory_bytes: system.total_memory(),
+        cpu: field(cpu.map_or("", sysinfo::Cpu::brand)),
+        memory_bytes: system.as_ref().map_or(0, System::total_memory),
         device: field(device),
         ..Host::default()
     }
@@ -27,11 +32,13 @@ pub fn detect(name: &str, device: &str) -> Host {
 /// `host` with its figures now: free RAM, the device's memory (free, total)
 /// and the disk under `models`.
 pub fn live(host: &Host, models: Option<&Path>, device: (Option<usize>, Option<usize>)) -> Host {
-    let mut system = System::new();
-    system.refresh_memory();
+    let memory_available_bytes = System::new().map_or(0, |mut system| {
+        system.refresh_memory();
+        system.available_memory()
+    });
     let (disk_bytes, disk_available_bytes) = models.and_then(disk_of).unwrap_or_default();
     Host {
-        memory_available_bytes: system.available_memory(),
+        memory_available_bytes,
         device_available_bytes: device.0.unwrap_or(0) as u64,
         device_memory_bytes: device.1.unwrap_or(0) as u64,
         disk_bytes,
@@ -44,7 +51,7 @@ pub fn live(host: &Host, models: Option<&Path>, device: (Option<usize>, Option<u
 /// so a folder linked to another disk reports that disk.
 pub fn disk_of(path: &Path) -> Option<(u64, u64)> {
     let path = path.canonicalize().ok()?;
-    let disks = Disks::new_with_refreshed_list();
+    let disks = Disks::new_with_refreshed_list().ok()?;
     disks
         .iter()
         .filter(|disk| path.starts_with(disk.mount_point()))
@@ -58,8 +65,8 @@ pub fn os_name() -> String {
         target_os = "freebsd" => { System::long_os_version().map(|banner| freebsd_release(&banner)).unwrap_or_default() }
         _ => {
             // sysinfo names macOS by its kernel.
-            let name = if cfg!(target_os = "macos") { Some("macOS".to_owned()) } else { System::name() };
-            [name, System::os_version()].into_iter().flatten().collect::<Vec<_>>().join(" ")
+            let name = if cfg!(target_os = "macos") { Some("macOS".to_owned()) } else { System::name().ok() };
+            [name, System::os_version().ok()].into_iter().flatten().collect::<Vec<_>>().join(" ")
         }
     }
 }

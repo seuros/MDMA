@@ -6,6 +6,7 @@ use super::config::TlsRole;
 use super::control::SignedCatalog;
 use super::tls::Binding;
 use super::trust::{Action, Store, Verification};
+use rama::crypto::dep::aws_lc_rs;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

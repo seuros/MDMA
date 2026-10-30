@@ -7,6 +7,7 @@ use crate::federation::{
     tls::{self, Binding},
     trust::{Action, Store},
 };
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rama::dns::client::DnsConnector;
 use rama::http::core::client::conn::http2;
 use rama::net::{client::ConnectRequest, uri::Uri};
@@ -18,7 +19,6 @@ use rama::{
     http::{Body, Request, Response, grpc::Status},
     rt::Executor,
 };
-use rustls_pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use std::{future::Future, pin::Pin, sync::Arc, time::Instant};
 
 pub(super) struct Stage {

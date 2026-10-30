@@ -3,8 +3,8 @@ use crate::federation::{
     config::ExecuteExport, control::synthesize_event::Event, tls::tests::Fixture,
 };
 use rama::http::{HeaderMap, grpc::Code};
+use rama::stream::StreamExt;
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 fn setup() -> (Fixture, Service, Binding, SynthesizeRequest) {
     let fixture = Fixture::new();

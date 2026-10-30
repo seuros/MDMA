@@ -280,7 +280,8 @@ impl Discovery {
                 .daemon
                 .enable_interface(IfKind::Addr(address.ip()))?;
             let instance = hex::encode(rand::random::<[u8; 16]>());
-            let node = sysinfo::System::host_name().ok_or("cannot determine hostname")?;
+            let node = sysinfo::System::host_name()
+                .map_err(|e| format!("cannot determine hostname: {e}"))?;
             let label: String = node
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '-')

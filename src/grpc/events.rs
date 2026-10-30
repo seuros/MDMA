@@ -5,8 +5,8 @@ use crate::session::tracked::{Running, Timing};
 use crate::session::worker::{Admission, WorkerEnd};
 use rama::futures::async_stream::stream_fn;
 use rama::http::grpc::Status;
+use rama::stream::StreamExt;
 use std::time::Instant;
-use tokio_stream::StreamExt;
 
 fn saturating(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)

@@ -1,11 +1,11 @@
 use super::super::config::{CaRoot, ControlPermissions, TlsPin, Window};
 use super::super::trust::Action;
 use super::*;
-use rcgen::{
-    BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa, KeyPair,
-    KeyUsagePurpose, SanType,
+use rama::crypto::dep::rcgen::{
+    self, BasicConstraints, CertificateParams, CertifiedIssuer, ExtendedKeyUsagePurpose, IsCa,
+    KeyPair, KeyUsagePurpose, SanType,
 };
-use rustls_pki_types::PrivatePkcs8KeyDer;
+use rama::crypto::pki_types::PrivatePkcs8KeyDer;
 use std::time::{Duration, Instant};
 
 fn ca() -> CertifiedIssuer<'static, KeyPair> {
@@ -36,7 +36,7 @@ fn leaf(id: &str, issuer: &CertifiedIssuer<'_, KeyPair>) -> (CertificateDer<'sta
     (cert.der().clone(), key)
 }
 
-fn private(key: &KeyPair) -> rustls_pki_types::PrivateKeyDer<'static> {
+fn private(key: &KeyPair) -> pki_types::PrivateKeyDer<'static> {
     PrivatePkcs8KeyDer::from(key.serialize_der()).into()
 }
 
@@ -57,7 +57,7 @@ impl Fixture {
         &self,
     ) -> (
         Vec<CertificateDer<'static>>,
-        rustls_pki_types::PrivateKeyDer<'static>,
+        pki_types::PrivateKeyDer<'static>,
     ) {
         (vec![self.remote_leaf.clone()], private(&self.remote_key))
     }

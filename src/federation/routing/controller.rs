@@ -9,6 +9,7 @@ use crate::{
     grpc::{self, TokenStream},
     registry::{Holder, Lease, LeaseError},
 };
+use rama::stream::{Stream, StreamExt};
 use rama::{
     error::BoxError,
     extensions::ExtensionsRef,
@@ -23,7 +24,6 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
-use tokio_stream::{Stream, StreamExt};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]

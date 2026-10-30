@@ -33,67 +33,63 @@ exclude = [
 [workspace]
 
 [dependencies]
-aws-lc-rs = "1.18.1"
-base64 = "0.23.1"
-bytemuck = "1.25.2"
-candle-core = "0.11.0"
-half = "2.7.1"
-hex = "0.4.3"
-mdns-sd = { version = "0.21.5", optional = true }
-rama = { version = "0.4.0", features = ["grpc", "rustls", "aws-lc", "tcp", "http-full"], optional = true }
-rand = "0.10.3"
-rayon = "1.12.0"
-rcgen = { version = "0.14.10", default-features = false, features = ["pem", "x509-parser", "aws_lc_rs"], optional = true }
-rocm-rs = { version = "0.5.2", default-features = false, features = ["macros"], optional = true }
-ash = { version = "0.38.0", optional = true }
-rustls-pki-types = { version = "1.15.1", features = ["std"], optional = true }
-safetensors = "0.8.0"
-same-file = "1.0.6"
-semver = "1.0.28"
-sysinfo = { version = "0.39.6", default-features = false, features = ["disk", "network", "system"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.152", features = ["float_roundtrip", "preserve_order"] }
-sha2 = "0.11.0"
-state-machines = { version = "0.31.0", optional = true }
-tempfile = "3.27.0"
-thiserror = "2.0.21"
-tokenizers = { version = "1.0.0-rc.2", default-features = false, features = ["regex"] }
-toml = "1.1.8"
-tokio = { version = "1.53.2", features = ["rt-multi-thread", "signal", "sync", "macros", "time"], optional = true }
-tokio-stream = { version = "0.1.19", optional = true }
-tokio-util = { version = "0.7.20", optional = true }
-usage-rs = { version = "7.0.0", default-features = false, features = ["help", "diagnostics"], optional = true }
-x509-parser = { version = "0.18.1", default-features = false, optional = true }
+base64 = "0.23"
+bytemuck = "1"
+candle-core = "0.11"
+half = "2"
+hex = "0.4"
+mdns-sd = { version = "0.21", optional = true }
+rama = { version = "0.4", features = ["grpc", "rustls", "aws-lc", "tcp", "http-full"], optional = true }
+rand = "0.10"
+rayon = "1"
+rocm-rs = { version = "0.5", default-features = false, features = ["macros"], optional = true }
+ash = { version = "0.38", optional = true }
+safetensors = "0.8"
+same-file = "1"
+semver = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.11"
+state-machines = { version = "0.32", optional = true }
+tempfile = "3"
+thiserror = "2"
+tokenizers = { version = "1.0.0-rc.3", default-features = false, features = [
+    "regex", "parallelism", "serialize", "normalizers", "bpe", "unigram", "wordpiece", "wordlevel",
+    "unicode-scripts",
+] }
+toml = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "macros", "time"], optional = true }
+tokio-util = { version = "0.7", optional = true }
+usage-rs = { version = "7", default-features = false, features = ["help", "diagnostics"], optional = true }
 
 [target.'cfg(target_os = "freebsd")'.dependencies]
-libc = "0.2.190"
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2.190"
-objc2 = { version = "0.6.5", optional = true }
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSObject", "NSString"], optional = true }
-objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "ps"] }
-objc2-metal = { version = "0.3.2", default-features = false, features = [
+libc = "0.2"
+objc2 = { version = "0.6", optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSString"], optional = true }
+objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "ps"] }
+objc2-metal = { version = "0.3", default-features = false, features = [
     "std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder",
     "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice",
     "MTLLibrary", "MTLResource", "MTLTypes",
 ], optional = true }
 
 [target.'cfg(any(target_os = "freebsd", target_os = "linux"))'.dependencies]
-libc = { version = "0.2.190", optional = true }
+libc = { version = "0.2", optional = true }
 
 [build-dependencies]
-rama = { version = "0.4.0", features = ["grpc"], optional = true }
+rama = { version = "0.4", features = ["grpc"], optional = true }
 
 [features]
 default = ["cpu"]
 cpu = []
 cli = ["dep:usage-rs"]
 service = [
-    "dep:rama", "dep:rcgen", "dep:rustls-pki-types", "dep:x509-parser",
-    "dep:state-machines", "dep:tokio", "dep:tokio-stream", "dep:tokio-util",
-    "dep:mdns-sd",
+    "dep:rama", "dep:state-machines", "dep:tokio", "dep:tokio-util", "dep:mdns-sd",
 ]
 rocm = ["dep:rocm-rs"]
 vulkan = ["dep:ash"]

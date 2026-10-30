@@ -21,6 +21,7 @@ use crate::{
     },
 };
 use rama::http::grpc::Status;
+use rama::stream::Stream;
 use std::{
     future::Future,
     pin::Pin,
@@ -29,7 +30,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::{OwnedSemaphorePermit, watch};
-use tokio_stream::Stream;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) type EventStream =

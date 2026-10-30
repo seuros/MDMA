@@ -5,8 +5,8 @@ use crate::gguf::GgufModel;
 use crate::model::Model;
 use crate::sampler::SamplerConfig;
 use crate::tokenizer::Tokenizer;
+use rama::stream::StreamExt;
 use std::sync::Arc;
-use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 
 #[path = "execution/tests.rs"]

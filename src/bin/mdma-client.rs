@@ -22,8 +22,8 @@ use mdma::grpc::{
 };
 use mdma::registry::parameters_label;
 use rama::error::BoxError;
+use rama::stream::StreamExt;
 use std::io::Write;
-use tokio_stream::StreamExt;
 
 #[path = "mdma-client/deadline.rs"]
 mod deadline;

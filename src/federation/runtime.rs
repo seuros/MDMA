@@ -8,6 +8,7 @@ use super::{
     tls,
     trust::Store,
 };
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use rama::tcp::server::TcpListener;
 use rama::tls::rustls::{
     dep::rustls,
@@ -15,7 +16,6 @@ use rama::tls::rustls::{
 };
 use rama::tls::server::TlsServerConfig;
 use rama::{Layer, error::BoxError, http::server::HttpServer, rt::Executor};
-use rustls_pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use serde::{Deserialize, Serialize};
 use std::{
     io::Read,

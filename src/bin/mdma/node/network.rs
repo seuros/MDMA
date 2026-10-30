@@ -8,16 +8,17 @@ mod catalog;
 mod identity;
 
 pub(super) fn interface(address: IpAddr) -> Option<proto::NetworkInterface> {
-    let networks = sysinfo::Networks::new_with_refreshed_list();
+    let networks = sysinfo::Networks::new_with_refreshed_list().ok()?;
     let (name, network) = networks
         .iter()
         .find(|(_, network)| network.ip_networks().iter().any(|ip| ip.addr == address))?;
+    let name = name.to_string_lossy();
     let mut nic = proto::NetworkInterface {
-        name: name.clone(),
         address: address.to_string(),
         mtu_bytes: network.mtu(),
-        link_speed_bps: link_speed(name),
-        underlying_interfaces: underlying(name, &networks),
+        link_speed_bps: link_speed(&name),
+        underlying_interfaces: underlying(&name, &networks),
+        name: name.into_owned(),
         ..Default::default()
     };
     classify(&mut nic);
@@ -44,7 +45,7 @@ fn underlying(name: &str, networks: &sysinfo::Networks) -> Vec<proto::NetworkInt
         .into_iter()
         .take(8)
         .map(|name| {
-            let network = networks.list().get(&name);
+            let network = networks.get(std::ffi::OsStr::new(&name));
             let mut nic = proto::NetworkInterface {
                 address: String::new(), // Members need not own an IP.
                 mtu_bytes: network.map_or(0, sysinfo::NetworkData::mtu),

@@ -6,15 +6,15 @@
 
 use super::config::{Peer, TlsRole};
 use super::trust::{Snapshot, State, Store};
+use rama::crypto::dep::x509_parser::prelude::*;
+use rama::crypto::pki_types::{self, CertificateDer, ServerName, UnixTime, pem::PemObject};
 use rama::tls::rustls::dep::rustls;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme};
-use rustls_pki_types::{CertificateDer, ServerName, UnixTime, pem::PemObject};
 use sha2::{Digest as _, Sha256};
 use std::io::Read;
 use std::sync::Arc;
-use x509_parser::prelude::*;
 
 mod binding;
 pub(crate) mod caller;
@@ -502,7 +502,7 @@ impl ServerCertVerifier for OutboundVerifier {
 pub fn server_config(
     store: Arc<Store>,
     chain: Vec<CertificateDer<'static>>,
-    key: rustls_pki_types::PrivateKeyDer<'static>,
+    key: pki_types::PrivateKeyDer<'static>,
     local_signing_key: &[u8; 32],
 ) -> Result<rustls::ServerConfig, Error> {
     binding::local_expiry(
@@ -622,7 +622,7 @@ pub fn client_config(
     store: Arc<Store>,
     peer_id: String,
     chain: Vec<CertificateDer<'static>>,
-    key: rustls_pki_types::PrivateKeyDer<'static>,
+    key: pki_types::PrivateKeyDer<'static>,
     local_signing_key: &[u8; 32],
 ) -> Result<rustls::ClientConfig, Error> {
     binding::local_expiry(

@@ -8,12 +8,12 @@ use crate::backend::{self, AttnSpec, KvView, Pool, QWeight, RopeSpec};
 use crate::gguf::tests::Fixture;
 use crate::sampler::SamplerConfig;
 use crate::session::Session;
+use rama::stream::StreamExt;
 use std::assert_matches;
 use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
-use tokio_stream::StreamExt;
 use tokio_util::sync::CancellationToken;
 
 // Loader-only backend: tracks buffer lifetime and injects failures; no kernels.

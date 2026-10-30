@@ -5,6 +5,7 @@ use crate::federation::{
     trust::{Snapshot, State, Verification},
 };
 use rama::{
+    crypto::dep::aws_lc_rs,
     error::BoxError,
     futures::{
         future::BoxFuture,

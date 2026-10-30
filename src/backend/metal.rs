@@ -315,9 +315,9 @@ impl MetalBackend {
     ) -> std::io::Result<crate::federation::profile::gpu::Gpu> {
         use crate::federation::profile::gpu::{Gpu, fields};
         let os = sysinfo::System::os_version()
-            .ok_or_else(|| std::io::Error::other("missing Metal OS runtime"))?;
+            .map_err(|e| std::io::Error::other(format!("missing Metal OS runtime: {e}")))?;
         let kernel = sysinfo::System::kernel_version()
-            .ok_or_else(|| std::io::Error::other("missing Metal kernel runtime"))?;
+            .map_err(|e| std::io::Error::other(format!("missing Metal kernel runtime: {e}")))?;
         let mut pipelines: Vec<_> = self
             .pipelines
             .iter()

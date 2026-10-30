@@ -10,9 +10,9 @@ use crate::session::{
     Session,
     worker::{Completion, FinishReason},
 };
+use rama::stream::StreamExt;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 fn session() -> (Session<CpuBackend>, NativeMemoryBudget, usize) {
     let file = crate::gguf::tests::Fixture::new(1, 8)

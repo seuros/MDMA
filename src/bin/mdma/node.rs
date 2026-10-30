@@ -90,13 +90,13 @@ fn snapshot(
     storage: &std::path::Path,
     address: Option<std::net::IpAddr>,
 ) -> Result<proto::ResourceSnapshot, BoxError> {
-    let mut system = System::new();
+    let mut system = System::new()?;
     system.refresh_memory();
     system.refresh_cpu_all();
     let (disk_total_bytes, disk_available_bytes) =
         mdma::host::disk_of(storage).ok_or("cannot determine filesystem for model storage")?;
     Ok(proto::ResourceSnapshot {
-        node_name: System::host_name().ok_or("cannot determine hostname")?,
+        node_name: System::host_name().map_err(|e| format!("cannot determine hostname: {e}"))?,
         os: std::env::consts::OS.into(),
         architecture: std::env::consts::ARCH.into(),
         mdma_version: env!("CARGO_PKG_VERSION").into(),

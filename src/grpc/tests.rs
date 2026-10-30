@@ -5,23 +5,23 @@ use crate::model::Model;
 use crate::registry::{Decoder, Registry};
 use crate::tokenizer::Tokenizer;
 use rama::Layer;
+use rama::crypto::dep::rcgen::{
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
+    Issuer, KeyPair,
+};
+use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
 use rama::http::client::EasyHttpConnectorBuilder;
 use rama::http::server::HttpServer;
 use rama::rt::Executor;
+use rama::stream::StreamExt;
 use rama::tcp::server::TcpListener;
 use rama::tls::client::{
     ClientAuth, ClientAuthData, TlsClientConfig, TlsServerTrust, TlsServerTrustAnchors,
 };
 use rama::tls::rustls::server::TlsAcceptorLayer;
 use rama::tls::server::{ClientVerifyMode, ServerAuthData, TlsServerConfig};
-use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
-    Issuer, KeyPair,
-};
-use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use std::assert_matches;
 use std::sync::Arc;
-use tokio_stream::StreamExt;
 
 mod native;
 mod transport;

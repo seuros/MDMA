@@ -10,12 +10,12 @@ use crate::model::Model;
 use crate::registry::{Kind, Phase};
 use rama::extensions::{Extensions, ExtensionsRef, Ingress as TransportIngress};
 use rama::http::grpc::{Request, Status};
+use rama::stream::Stream;
+use rama::stream::wrappers::ReceiverStream;
 use std::pin::Pin;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
-use tokio_stream::Stream;
-use tokio_stream::wrappers::ReceiverStream;
 
 pub(crate) type SnapshotStream =
     Pin<Box<dyn Stream<Item = Result<ServerSnapshot, Status>> + Send + Sync + 'static>>;

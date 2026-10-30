@@ -1,4 +1,5 @@
 use super::*;
+use rama::crypto::pki_types;
 use rama::{http::Body, service::service_fn};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -103,8 +104,8 @@ async fn lease_covers_encoded_body_and_rechecks_before_plaintext_frame_release()
 
 impl ClientPolicy {
     pub(crate) fn test_routing(
-        chain: &[rustls_pki_types::CertificateDer<'_>],
-        roots: &[rustls_pki_types::CertificateDer<'_>],
+        chain: &[pki_types::CertificateDer<'_>],
+        roots: &[pki_types::CertificateDer<'_>],
     ) -> Self {
         Self {
             routing: true,

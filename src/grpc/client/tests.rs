@@ -1,5 +1,6 @@
 use super::*;
 use base64::Engine;
+use rama::crypto::dep::rcgen;
 use std::assert_matches;
 
 fn pem(label: &str, bytes: &[u8]) -> String {
