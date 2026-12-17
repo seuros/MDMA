@@ -1,11 +1,10 @@
 //! HF bundle tokenization through the upstream read-only tokenizer pipeline.
 use super::{Result, unsupported};
-use std::{collections::BTreeMap, path::Path};
-use tokenizers::pipeline::{EncodeOptions, Override, PipelineTokenizer};
+use std::path::Path;
+use tokenizers::{DecodeOptions, EncodeOptions};
 
 pub(super) struct Tokenizer {
-    inner: PipelineTokenizer,
-    vocab: BTreeMap<String, u32>,
+    inner: tokenizers::Tokenizer,
 }
 
 impl Tokenizer {
@@ -15,37 +14,18 @@ impl Tokenizer {
     }
 
     pub(super) fn from_json(json: &str) -> Result<Self> {
-        let canonical = tokenizers::canonicalize_str(json).map_err(error)?;
-        let inner = tokenizers::from_json(&canonical).map_err(error)?;
-        let config: serde_json::Value = serde_json::from_str(&canonical).map_err(error)?;
-        let vocab = config["model"]["vocab"]
-            .as_object()
-            .ok_or_else(|| unsupported("HybridAgent requires a token-to-ID vocabulary"))?
-            .iter()
-            .map(|(token, id)| {
-                let id = id
-                    .as_u64()
-                    .and_then(|v| u32::try_from(v).ok())
-                    .ok_or_else(|| unsupported("invalid tokenizer vocabulary ID"))?;
-                Ok((token.clone(), id))
-            })
-            .collect::<Result<_>>()?;
-        Ok(Self { inner, vocab })
+        let inner = tokenizers::from_str(json).map_err(error)?;
+        Ok(Self { inner })
     }
 
     pub(super) fn token_to_id(&self, token: &str) -> Option<u32> {
-        self.inner
-            .get_added_vocabulary()
-            .token_to_id(token)
-            .or_else(|| self.vocab.get(token).copied())
+        self.inner.token_to_id(token)
     }
 
     pub(super) fn encode(&self, text: &str) -> Result<Vec<u32>> {
-        let options = EncodeOptions {
-            padding: Override::Off,
-            truncation: Override::Off,
-            ..EncodeOptions::no_specials()
-        };
+        let options = EncodeOptions::no_specials()
+            .without_padding()
+            .without_truncation();
         let mut ids = Vec::new();
         self.inner
             .encode_into(text, &options, &mut ids)
@@ -54,7 +34,9 @@ impl Tokenizer {
     }
 
     pub(super) fn decode(&self, tokens: &[u32]) -> Result<String> {
-        self.inner.decode(tokens, false).map_err(error)
+        self.inner
+            .decode(tokens, &DecodeOptions::keep_specials())
+            .map_err(error)
     }
 }
 

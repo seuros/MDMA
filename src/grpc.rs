@@ -15,8 +15,7 @@ use crate::registry::{
 use crate::sampler::SamplerConfig;
 use crate::session::{GeneratedToken, Session};
 pub(crate) use proto::mdma_server::Mdma;
-use rama::futures::FutureExt;
-use rama::graceful::WeakShutdownGuard;
+use rama::graceful::{Scope, WeakScope};
 use rama::http::grpc::{Request, Response, Status};
 use rama::stream::{Stream, StreamExt};
 use std::pin::Pin;
@@ -41,7 +40,7 @@ pub struct MdmaService<B: Backend> {
     backend: Arc<B>,
     registry: Arc<Registry<B>>,
     backend_name: &'static str,
-    shutdown: Option<WeakShutdownGuard>,
+    shutdown: WeakScope,
     power: Option<(watch::Receiver<PowerStatus>, DegradedLimits)>,
     routes: Option<crate::federation::routing::Router>,
     memory: Option<NativeMemoryBudget>,
@@ -102,7 +101,7 @@ impl<B: Backend> MdmaService<B> {
             backend: registry.backend().clone(),
             registry: Arc::new(registry),
             backend_name,
-            shutdown: None,
+            shutdown: WeakScope::detached(),
             power: None,
             routes: None,
             memory: None,
@@ -157,11 +156,11 @@ impl<B: Backend> MdmaService<B> {
         self
     }
 
-    /// Use the same shutdown manager as the listener's graceful Executor.
-    /// Reject new generations during drain and track blocking inference workers.
+    /// Observe the scope the listener serves in: reject new generations once it
+    /// is cancelled and hold it while blocking inference workers run.
     #[must_use]
-    pub fn with_shutdown_guard(mut self, guard: WeakShutdownGuard) -> Self {
-        self.shutdown = Some(guard);
+    pub fn with_shutdown_scope(mut self, scope: WeakScope) -> Self {
+        self.shutdown = scope;
         self
     }
 
@@ -251,9 +250,14 @@ impl<B: Backend> MdmaService<B> {
     }
 
     fn shutting_down(&self) -> bool {
+        self.shutdown.is_cancelled()
+    }
+
+    /// Keeps the drain open for a worker. A closed scope admits no new work.
+    fn hold(&self) -> Result<Scope, Status> {
         self.shutdown
-            .as_ref()
-            .is_some_and(|guard| guard.cancelled().now_or_never().is_some())
+            .try_hold()
+            .map_err(|_| Status::unavailable("server is shutting down"))
     }
 
     /// Lifecycle/power readiness; memory admission depends on the request size.
@@ -622,7 +626,7 @@ where
             req.max_tokens as usize,
             info.n_ctx,
         )?;
-        let guard = self.shutdown.clone().map(WeakShutdownGuard::upgrade);
+        let guard = self.hold()?;
         let session = Session::new(
             self.backend.clone(),
             decoder.model.clone(),
@@ -759,7 +763,7 @@ where
             ));
         };
         let predictor = predictor.clone();
-        let guard = self.shutdown.clone().map(WeakShutdownGuard::upgrade);
+        let guard = self.hold()?;
         let result = tokio::task::spawn_blocking(move || {
             let _guard = guard;
             predictor.predict(&state, &questions)
@@ -816,7 +820,7 @@ where
         // Dropping the RPC cancels the claims not yet scored.
         let cancel = CancellationToken::new();
         let _cancel_on_drop = cancel.clone().drop_guard();
-        let guard = self.shutdown.clone().map(WeakShutdownGuard::upgrade);
+        let guard = self.hold()?;
         let (registry, model) = (self.registry.clone(), name.to_owned());
         let scored = tokio::task::spawn_blocking(move || {
             let _guard = guard;

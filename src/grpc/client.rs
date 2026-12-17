@@ -3,11 +3,11 @@ use rama::Service;
 use rama::crypto::pki_types::pem::{Error as PemError, PemObject};
 use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
 use rama::error::{BoxError, extra::OpaqueError};
+use rama::graceful::WeakScope;
 use rama::http::client::EasyHttpConnectorBuilder;
 use rama::http::grpc::Status;
 use rama::http::{Body, Request, Response};
 use rama::net::uri::Uri;
-use rama::rt::Executor;
 use rama::service::BoxService;
 use rama::tls::client::{
     ClientAuth, ClientAuthData, TlsClientConfig, TlsServerTrust, TlsServerTrustAnchors,
@@ -87,13 +87,12 @@ pub fn mtls_client(url: &str, cert: &Path, key: &Path, ca: &Path) -> Result<Clie
             config.resumption = rama::tls::rustls::dep::rustls::client::Resumption::disabled();
             Ok(config)
         });
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     Ok(MdmaClient::new(

@@ -183,12 +183,7 @@ where
             }
             tokio::select! {
                 () = tx.closed() => return,
-                () = async {
-                    match &shutdown {
-                        Some(guard) => guard.cancelled().await,
-                        None => std::future::pending().await,
-                    }
-                } => return,
+                () = shutdown.cancelled() => return,
                 _ = ticker.tick() => {}
                 result = models.changed() => if result.is_err() { return },
                 () = async {

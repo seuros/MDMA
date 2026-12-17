@@ -4,7 +4,7 @@ use crate::gguf::GgufModel;
 use crate::grpc::proto::{self, mdma_server::Mdma};
 use crate::memory::NativeMemoryBudget;
 use crate::registry::{Options, Registry, Source};
-use rama::graceful::Shutdown;
+use rama::graceful::Scope;
 use rama::stream::StreamExt;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -142,8 +142,8 @@ async fn snapshot_reports_shared_uploads_geometry_and_live_requests() {
 async fn watch_streams_a_snapshot_and_ends_on_shutdown() {
     let (service, _budget, weights, _file) = aliased();
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-    let service = service.with_shutdown_guard(shutdown.guard_weak());
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let service = service.with_shutdown_scope(shutdown.clone_weak());
     let mut stream = service
         .watch(Request::new(proto::WatchRequest { interval_ms: 250 }))
         .await
@@ -165,7 +165,8 @@ async fn watch_streams_a_snapshot_and_ends_on_shutdown() {
     .await;
     assert!(end.is_ok(), "Watch must end when the server shuts down");
     shutdown
-        .shutdown_with_limit(Duration::from_secs(2))
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled()
         .await
         .unwrap();
 }

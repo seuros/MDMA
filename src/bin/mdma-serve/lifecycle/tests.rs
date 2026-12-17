@@ -17,8 +17,8 @@ fn startup_config() -> crate::config::Config {
 #[tokio::test]
 async fn listener_completion_still_waits_for_workers() {
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-    let worker = shutdown.guard();
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let worker = shutdown.clone();
     trigger.cancel();
     let drain = supervise(shutdown, async { Ok(()) }, Duration::from_secs(2));
     tokio::pin!(drain);
@@ -33,8 +33,8 @@ async fn listener_completion_still_waits_for_workers() {
 
 #[tokio::test]
 async fn stuck_worker_hits_the_deadline() {
-    let shutdown = Shutdown::new(async {});
-    let _worker = shutdown.guard();
+    let shutdown = Scope::new().with_signal(async {});
+    let _worker = shutdown.clone();
     let result = supervise(shutdown, std::future::pending(), Duration::from_millis(20)).await;
     assert!(
         result
@@ -46,7 +46,7 @@ async fn stuck_worker_hits_the_deadline() {
 
 #[tokio::test]
 async fn startup_failure_is_returned_without_waiting_for_a_signal() {
-    let shutdown = Shutdown::new(std::future::pending::<()>());
+    let shutdown = Scope::new().with_signal(std::future::pending::<()>());
     let result = supervise(
         shutdown,
         async { Err("bind failed".into()) },
@@ -58,8 +58,8 @@ async fn startup_failure_is_returned_without_waiting_for_a_signal() {
 
 #[tokio::test]
 async fn backend_initialization_failure_is_returned() {
-    let shutdown = Shutdown::new(std::future::pending::<()>());
-    let guard = shutdown.guard();
+    let shutdown = Scope::new().with_signal(std::future::pending::<()>());
+    let guard = shutdown.clone();
     let server = crate::run::<mdma::backend::cpu::CpuBackend>(
         || Err(mdma::backend::Error::Backend("driver unavailable".into())),
         "cpu",
@@ -152,9 +152,9 @@ fn signal_child() {
         .build()
         .unwrap();
     let result = runtime.block_on(async {
-        let shutdown = Shutdown::new(shutdown_signal().unwrap());
+        let shutdown = Scope::new().with_signal(shutdown_signal().unwrap());
         if mode == "initializing" {
-            let guard = shutdown.guard();
+            let guard = shutdown.clone();
             let server = crate::run(
                 || {
                     println!("SIGNALS_READY");
@@ -169,7 +169,7 @@ fn signal_child() {
             return supervise(shutdown, server, Duration::from_millis(50)).await;
         }
         if mode == "blocked" {
-            let guard = shutdown.guard();
+            let guard = shutdown.clone();
             tokio::task::spawn_blocking(move || {
                 let _guard = guard;
                 std::thread::sleep(Duration::from_secs(60));

@@ -21,7 +21,7 @@ pub struct Tokenizer {
     merge_ranks: Option<HashMap<String, HashMap<String, usize>>>,
     specials: Vec<(String, u32)>,
     stop_ids: Vec<u32>,
-    byte_bpe: Option<tokenizers::pipeline::PipelineTokenizer>,
+    byte_bpe: Option<tokenizers::Tokenizer>,
     chat: Option<ChatFormat>,
 }
 
@@ -220,7 +220,7 @@ impl Tokenizer {
             let mut encoded = Vec::new();
             bpe.encode_into(
                 text,
-                &tokenizers::pipeline::EncodeOptions::no_specials(),
+                &tokenizers::EncodeOptions::no_specials(),
                 &mut encoded,
             )
             .map_err(|e| crate::backend::Error::Backend(format!("tokenizer encoding: {e}")))?;
@@ -254,10 +254,13 @@ impl Tokenizer {
 
     /// Byte BPE may defer text until a split UTF-8 sequence is complete.
     pub fn stream_decoder(&self) -> impl FnMut(u32) -> crate::backend::Result<String> + '_ {
-        let mut stream = self.byte_bpe.as_ref().map(|bpe| bpe.decode_stream(false));
+        let mut stream = self
+            .byte_bpe
+            .as_ref()
+            .map(|bpe| bpe.decode_stream(Vec::new(), tokenizers::DecodeOptions::keep_specials()));
         move |id| match &mut stream {
             Some(stream) => stream
-                .step(id)
+                .step(&[id])
                 .map(std::option::Option::unwrap_or_default)
                 .map_err(|e| crate::backend::Error::Backend(format!("tokenizer decoding: {e}"))),
             None => Ok(self.decode(&[id])),
@@ -304,7 +307,7 @@ impl Tokenizer {
                 .filter(|id| (*id as usize) < self.pieces.len())
                 .collect();
             return bpe
-                .decode(&ids, false)
+                .decode(&ids, &tokenizers::DecodeOptions::keep_specials())
                 .expect("validated byte BPE vocabulary");
         }
         let mut bytes = Vec::new();

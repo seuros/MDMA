@@ -59,21 +59,29 @@ pub(crate) fn material(tls13: bool, authenticated: bool) -> Material {
     } else {
         &[&rustls::version::TLS12]
     };
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots.clone()));
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots.clone()),
+        provider.clone(),
+    );
     let verifier = if authenticated {
         verifier.build()
     } else {
         verifier.allow_unauthenticated().build()
     }
     .unwrap();
-    let mut server = rustls::ServerConfig::builder_with_protocol_versions(versions)
+    let mut server = rustls::ServerConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(versions)
+        .unwrap()
         .with_client_cert_verifier(verifier)
         .with_single_cert(
             vec![server_cert.clone()],
             PrivatePkcs8KeyDer::from(server_key.serialize_der()).into(),
         )
         .unwrap();
-    let client = rustls::ClientConfig::builder_with_protocol_versions(versions)
+    let client = rustls::ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(versions)
+        .unwrap()
         .with_root_certificates(roots);
     let mut client = if authenticated {
         client

@@ -6,8 +6,7 @@ use crate::backend::Backend;
 use crate::grpc::Host;
 use crate::power::{DegradedLimits, PowerStatus};
 use crate::registry::{Phase, Registry};
-use rama::futures::FutureExt;
-use rama::graceful::WeakShutdownGuard;
+use rama::graceful::WeakScope;
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -35,10 +34,6 @@ pub(crate) trait Inventory: Send + Sync {
     fn snapshot(&self, exports: &[String]) -> Snapshot;
 }
 
-pub(crate) fn draining(guard: Option<&WeakShutdownGuard>) -> bool {
-    guard.is_some_and(|guard| guard.cancelled().now_or_never().is_some())
-}
-
 pub(crate) struct Empty;
 
 impl Inventory for Empty {
@@ -53,7 +48,7 @@ impl Inventory for Empty {
 
 pub(crate) struct Native<B: Backend> {
     pub registry: Arc<Registry<B>>,
-    pub shutdown: Option<WeakShutdownGuard>,
+    pub shutdown: WeakScope,
     pub power: Option<(watch::Receiver<PowerStatus>, DegradedLimits)>,
     pub host: Arc<Host>,
     /// The service's output cap, advertised as `max_output_tokens`.
@@ -81,7 +76,7 @@ where
             .power
             .as_ref()
             .map(|(rx, _)| (*rx.borrow(), rx.has_changed().is_err()));
-        let mut state = if draining(self.shutdown.as_ref()) {
+        let mut state = if self.shutdown.is_cancelled() {
             ServerState::Draining
         } else if let Some((power, closed)) = power {
             // A dead watcher cannot promise readiness from its last observation.

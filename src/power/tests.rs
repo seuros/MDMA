@@ -324,11 +324,11 @@ fn watcher_drain_is_final() {
 
 #[tokio::test(start_paused = true)]
 async fn spawned_watcher_polls_and_drains_on_shutdown() {
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use tokio_util::sync::CancellationToken;
 
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
     let policy = WatchPolicy {
         poll: Duration::from_secs(1),
         debounce: 1,
@@ -340,7 +340,7 @@ async fn spawned_watcher_polls_and_drains_on_shutdown() {
             Ok(battery(true, Some(90))),
         ]),
         policy,
-        shutdown.guard(),
+        shutdown.clone(),
     );
     assert_eq!(
         rx.borrow().reading,
@@ -355,7 +355,8 @@ async fn spawned_watcher_polls_and_drains_on_shutdown() {
         .await
         .unwrap();
     shutdown
-        .shutdown_with_limit(Duration::from_secs(1))
+        .with_grace(Duration::from_secs(1))
+        .join_once_cancelled()
         .await
         .unwrap();
 }

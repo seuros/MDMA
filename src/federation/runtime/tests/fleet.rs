@@ -282,7 +282,7 @@ async fn native_snapshot() {
     };
     let peer = std::env::var("MDMA_TEST_PEER").unwrap();
     let body = credentials
-        .poll(&Cache::default(), &peer, Executor::default())
+        .poll(&Cache::default(), &peer, WeakScope::detached())
         .await
         .unwrap();
     assert!(!body.server_state.forces_unready());
@@ -374,7 +374,7 @@ async fn gpu_execution_probe() {
     let backend = std::env::var("MDMA_TEST_NATIVE_BACKEND").unwrap();
     assert_matches!(backend.as_str(), "cuda" | "metal" | "rocm" | "vulkan");
     let catalog = credentials
-        .poll(&Cache::default(), &peer, Executor::default())
+        .poll(&Cache::default(), &peer, WeakScope::detached())
         .await
         .unwrap();
     let descriptor = catalog.models.iter().find(|d| d.model == "native").unwrap();
@@ -402,7 +402,7 @@ async fn gpu_execution_probe() {
     };
     for field in ["artifact", "profile"] {
         let connected = credentials
-            .connect(&peer, Action::Authenticate, Executor::default())
+            .connect(&peer, Action::Authenticate, WeakScope::detached())
             .await
             .unwrap();
         let mut changed = message();
@@ -426,7 +426,7 @@ async fn gpu_execution_probe() {
     }
     {
         let connected = credentials
-            .connect(&peer, Action::Authenticate, Executor::default())
+            .connect(&peer, Action::Authenticate, WeakScope::detached())
             .await
             .unwrap();
         let call = async {
@@ -457,7 +457,7 @@ async fn gpu_execution_probe() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     // A new, independent acceptance request, not a retry of canceled work.
     let connected = credentials
-        .connect(&peer, Action::Authenticate, Executor::default())
+        .connect(&peer, Action::Authenticate, WeakScope::detached())
         .await
         .unwrap();
     let call = async {
@@ -555,7 +555,7 @@ async fn probe_peer(cfg: &Config, store: &Arc<Store>, peer: &config::Peer) {
     };
     let cache = crate::federation::catalog_cache::Cache::default();
     let first = credentials
-        .poll(&cache, &peer.server_id, Executor::default())
+        .poll(&cache, &peer.server_id, WeakScope::detached())
         .await
         .unwrap();
     assert!(first.models.is_empty());
@@ -573,22 +573,21 @@ async fn probe_peer(cfg: &Config, store: &Arc<Store>, peer: &config::Peer) {
         first.nonce
     );
     let second = credentials
-        .poll(&cache, &peer.server_id, Executor::default())
+        .poll(&cache, &peer.server_id, WeakScope::detached())
         .await
         .unwrap();
     assert_ne!(first.nonce, second.nonce);
     let client_config =
         tls::client_config(store.clone(), peer.server_id.clone(), chain, key, &own_key).unwrap();
     let tls = TlsClientConfig::new()
-        .with_server_name(rama::net::address::Host::try_from(peer.tls_name.clone()).unwrap())
+        .with_server_name(peer.tls_name.parse::<rama::net::tls::ServerName>().unwrap())
         .with_modify_rustls_config(move |_| Ok(client_config.clone()));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     let client = FederationClient::new(

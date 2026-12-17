@@ -51,7 +51,12 @@ async fn native_join_releases_memory_and_claim_before_success_and_preserves_id()
     let (session, budget, weights) = session();
     let ledger = Ledger::new();
     let prepared = session.prepare_federated("abc", 4).unwrap();
-    let (tokens, completion) = launch(prepared, claim(&ledger, 1), CancellationToken::new(), None);
+    let (tokens, completion) = launch(
+        prepared,
+        claim(&ledger, 1),
+        CancellationToken::new(),
+        rama::graceful::Scope::detached(),
+    );
     assert_eq!(tokens.collect::<Vec<_>>().await.len(), 4);
     assert_eq!(
         completion.finish().await.unwrap(),
@@ -78,7 +83,12 @@ async fn native_cancelled_backpressure_keeps_actual_job_charged_until_join() {
     let ledger = Ledger::new();
     let cancel = CancellationToken::new();
     let prepared = session.prepare_federated("abc", 40).unwrap();
-    let (mut tokens, completion) = launch(prepared, claim(&ledger, 1), cancel.clone(), None);
+    let (mut tokens, completion) = launch(
+        prepared,
+        claim(&ledger, 1),
+        cancel.clone(),
+        rama::graceful::Scope::detached(),
+    );
     let mut held = Vec::new();
     for _ in 0..crate::session::tracked::SLOTS {
         held.push(tokens.next().await.unwrap());
@@ -110,7 +120,12 @@ async fn dropping_receiver_cancels_without_premature_success_or_id_release() {
     let (session, budget, weights) = session();
     let ledger = Ledger::new();
     let prepared = session.prepare_federated("abc", 40).unwrap();
-    let (tokens, completion) = launch(prepared, claim(&ledger, 1), CancellationToken::new(), None);
+    let (tokens, completion) = launch(
+        prepared,
+        claim(&ledger, 1),
+        CancellationToken::new(),
+        rama::graceful::Scope::detached(),
+    );
     drop(tokens);
     assert_eq!(completion.finish().await.unwrap(), WorkerEnd::Cancelled);
     assert_eq!(budget.used(), weights);
@@ -128,7 +143,7 @@ fn launch<B>(
     prepared: Prepared<B>,
     claim: Claim,
     cancel: CancellationToken,
-    guard: Option<ShutdownGuard>,
+    guard: Scope,
 ) -> (Tokens, CompletionTask)
 where
     B: Backend + Send + Sync + 'static,

@@ -10,9 +10,9 @@ use rama::crypto::dep::rcgen::{
     Issuer, KeyPair,
 };
 use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
+use rama::graceful::WeakScope;
 use rama::http::client::EasyHttpConnectorBuilder;
 use rama::http::server::HttpServer;
-use rama::rt::Executor;
 use rama::stream::StreamExt;
 use rama::tcp::server::TcpListener;
 use rama::tls::client::{
@@ -310,19 +310,19 @@ async fn native_budget_exhaustion_is_resource_exhausted_before_streaming() {
 #[tokio::test]
 async fn shutdown_rejects_new_requests_but_drains_admitted_generation() {
     use proto::mdma_server::Mdma;
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use rama::http::grpc::{Code, Request};
     use std::time::Duration;
     use tokio_util::sync::CancellationToken;
 
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-    let weak = shutdown.guard_weak();
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let weak = shutdown.clone_weak();
     let backend = Arc::new(CpuBackend);
     let model = Arc::new(crate::model::tests::tiny_model(&*backend));
     let tokenizer = Arc::new(crate::tokenizer::tests::tiny_tokenizer());
     let service =
-        MdmaService::new(tiny_registry(model, tokenizer), "cpu").with_shutdown_guard(weak.clone());
+        MdmaService::new(tiny_registry(model, tokenizer), "cpu").with_shutdown_scope(weak.clone());
     assert!(
         service
             .introspect(Request::new(proto::IntrospectRequest {}))
@@ -363,7 +363,9 @@ async fn shutdown_rejects_new_requests_but_drains_admitted_generation() {
     assert_eq!(error.code(), Code::Unavailable);
 
     // Forty tokens cannot fit in the sixteen-slot output channel without a reader.
-    let drain = shutdown.shutdown_with_limit(Duration::from_secs(2));
+    let drain = shutdown
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled();
     tokio::pin!(drain);
     assert!(
         tokio::time::timeout(Duration::from_millis(20), &mut drain)
@@ -379,18 +381,18 @@ async fn shutdown_rejects_new_requests_but_drains_admitted_generation() {
 #[tokio::test]
 async fn shutdown_waits_for_disconnected_generation_worker() {
     use proto::mdma_server::Mdma;
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use rama::http::grpc::Request;
     use std::time::Duration;
     use tokio_util::sync::CancellationToken;
 
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
     let backend = Arc::new(CpuBackend);
     let model = Arc::new(crate::model::tests::tiny_model(&*backend));
     let tokenizer = Arc::new(crate::tokenizer::tests::tiny_tokenizer());
     let service = MdmaService::new(tiny_registry(model.clone(), tokenizer), "cpu")
-        .with_shutdown_guard(shutdown.guard_weak());
+        .with_shutdown_scope(shutdown.clone_weak());
     let stream = service
         .synthesize(Request::new(proto::SynthesizeRequest {
             prompt: "hello".into(),
@@ -408,7 +410,8 @@ async fn shutdown_waits_for_disconnected_generation_worker() {
     drop(service);
     trigger.cancel();
     shutdown
-        .shutdown_with_limit(Duration::from_secs(2))
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled()
         .await
         .unwrap();
     assert_eq!(
@@ -1094,19 +1097,19 @@ fn generate_test_certs() -> TestCerts {
 
 #[tokio::test]
 async fn shutdown_drains_real_mtls_transport() {
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use std::time::Duration;
     use tokio_util::sync::CancellationToken;
 
     let certs = generate_test_certs();
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-    let executor = Executor::graceful(shutdown.guard());
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let executor = shutdown.clone_weak();
     let backend = Arc::new(CpuBackend);
     let model = Arc::new(crate::model::tests::tiny_model(&*backend));
     let tokenizer = Arc::new(crate::tokenizer::tests::tiny_tokenizer());
     let service = MdmaService::new(tiny_registry(model, tokenizer), "cpu")
-        .with_shutdown_guard(shutdown.guard_weak());
+        .with_shutdown_scope(shutdown.clone_weak());
     let server_tls = TlsServerConfig::new()
         .with_single_cert(ServerAuthData {
             private_key: certs.server_key,
@@ -1132,13 +1135,12 @@ async fn shutdown_drains_real_mtls_transport() {
         .with_server_trust(TlsServerTrust::custom(
             TlsServerTrustAnchors::try_new(vec![certs.ca_der]).unwrap(),
         ));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(client_tls)
-        .with_default_http_connector::<rama::http::Body>(Executor::default())
+        .with_default_http_connector::<rama::http::Body>()
         .without_connection_pool()
         .build_client::<rama::http::Body, rama::http::Body, _>();
     let client = proto::mdma_client::MdmaClient::new(
@@ -1168,7 +1170,8 @@ async fn shutdown_drains_real_mtls_transport() {
     assert_eq!(remaining.len(), 39);
     assert!(remaining.iter().all(Result::is_ok));
     shutdown
-        .shutdown_with_limit(Duration::from_secs(2))
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled()
         .await
         .unwrap();
     server.await.unwrap();
@@ -1209,7 +1212,7 @@ async fn synthesize_works_over_real_mtls() {
         .with_client_verify(ClientVerifyMode::ClientAuth(vec![certs.ca_der.clone()]))
         .with_alpn_http_auto();
 
-    let executor = Executor::default();
+    let executor = WeakScope::detached();
     let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
         .await
         .expect("bind");
@@ -1231,13 +1234,12 @@ async fn synthesize_works_over_real_mtls() {
             TlsServerTrustAnchors::try_new(vec![certs.ca_der]).expect("trust anchors"),
         ));
 
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(client_tls)
-        .with_default_http_connector::<rama::http::Body>(executor)
+        .with_default_http_connector::<rama::http::Body>()
         .without_connection_pool()
         .build_client::<rama::http::Body, rama::http::Body, _>();
 

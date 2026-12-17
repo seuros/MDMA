@@ -1,12 +1,12 @@
 //! Resource-only LAN POC. No models, inference, TLS or trust lifecycle.
 use rama::Service;
 use rama::error::{BoxError, extra::OpaqueError};
+use rama::graceful::WeakScope;
 use rama::http::Body;
 use rama::http::client::EasyHttpConnectorBuilder;
 use rama::http::grpc::{Request, Response, Status};
 use rama::http::server::HttpServer;
 use rama::net::uri::Uri;
-use rama::rt::Executor;
 use rama::service::BoxService;
 use rama::tcp::server::TcpListener;
 use std::path::PathBuf;
@@ -249,13 +249,12 @@ async fn query_resources(
     policy: &version::Policy,
 ) -> Result<serde_json::Value, version::QueryError> {
     let origin = peer_origin(peer).map_err(|error| error.to_string())?;
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .without_tls_support()
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     let client = proto::node_client::NodeClient::new(Transport(BoxService::new(connector)), origin);
@@ -322,8 +321,7 @@ pub(super) fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                         return Err("mDNS requires an explicit LAN IP (not wildcard, loopback or IPv6 link-local); use --no-discovery for explicit-address-only mode".into());
                     }
                     let stop = discovery::shutdown_signal()?;
-                    let executor = Executor::default();
-                    let listener = TcpListener::bind_address(args.listen, executor.clone()).await?;
+                    let listener = TcpListener::bind_address(args.listen, WeakScope::detached()).await?;
                     let address = listener.local_addr()?.to_string().parse()?;
                     let mut discovery = if args.no_discovery { None } else {
                         Some(discovery::Discovery::start(Some(address), policy.clone())?)
@@ -332,7 +330,7 @@ pub(super) fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                         "INSECURE resource POC listening on {}; private LAN only",
                         listener.local_addr()?
                     );
-                    let service = HttpServer::auto(executor)
+                    let service = HttpServer::auto(WeakScope::detached())
                         .service(proto::node_server::NodeServer::new(NodeService { storage, address: listen.ip(), policy }));
                     let result = tokio::select! {
                         () = listener.serve(service) => Ok(()),

@@ -485,7 +485,11 @@ pub async fn routes(
     let store = Arc::new(open_store(&config)?);
     let credentials = credentials(&config, store.clone())?;
     let catalog = credentials
-        .poll(&Cache::default(), peer, rama::rt::Executor::default())
+        .poll(
+            &Cache::default(),
+            peer,
+            rama::graceful::WeakScope::detached(),
+        )
         .await
         .map_err(|cause| failed(peer, "catalog", cause))?;
     if catalog.server_state.forces_unready() {

@@ -13,8 +13,8 @@ use rama::stream::{Stream, StreamExt};
 use rama::{
     error::BoxError,
     extensions::ExtensionsRef,
+    graceful::WeakScope,
     http::grpc::{Request, Response, Status},
-    rt::Executor,
 };
 use std::{
     future::Future,
@@ -31,7 +31,7 @@ pub(crate) struct Router {
     routes: RouteTable,
     credentials: Credentials,
     cache: Cache,
-    executor: Executor,
+    scope: WeakScope,
     slots: Arc<Semaphore>,
     leases: Arc<RemoteLeases>,
 }
@@ -40,7 +40,7 @@ impl Router {
         routes: Vec<Route>,
         credentials: Credentials,
         cache: Cache,
-        executor: Executor,
+        scope: WeakScope,
         local_names: &[String],
     ) -> Result<Self, BoxError> {
         if routes.is_empty() {
@@ -51,7 +51,7 @@ impl Router {
             routes: table,
             credentials,
             cache,
-            executor,
+            scope,
             slots: Arc::new(Semaphore::new(1)),
             leases: Arc::default(),
         })
@@ -210,7 +210,7 @@ impl Router {
     {
         let connected = self
             .credentials
-            .connect(&route.peer_id, route.action(), self.executor.clone())
+            .connect(&route.peer_id, route.action(), self.scope.clone())
             .await
             .map_err(|_| Status::unavailable("federation_transport_failed"))?;
         tokio::select! {
@@ -442,12 +442,7 @@ impl OperationContext {
     ) -> Result<T, Status> {
         let mut changes = self.router.credentials.store.subscribe();
         let mut tick = tokio::time::interval(Duration::from_millis(50));
-        let stopping = async {
-            match self.router.executor.guard() {
-                Some(guard) => guard.cancelled().await,
-                None => std::future::pending::<()>().await,
-            }
-        };
+        let stopping = self.router.scope.cancelled();
         tokio::pin!(operation, stopping);
         loop {
             self.authorize()?;
@@ -476,7 +471,7 @@ impl OperationContext {
             .connect(
                 &self.selection.route.peer_id,
                 self.selection.action(),
-                self.router.executor.clone(),
+                self.router.scope.clone(),
             )
             .await
             .map_err(|_| Status::unavailable("federation_transport_failed"))?;

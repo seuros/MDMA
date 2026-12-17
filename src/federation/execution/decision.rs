@@ -144,8 +144,8 @@ where
     let predictor = predictor.clone();
     let guard = native
         .shutdown
-        .clone()
-        .map(rama::graceful::WeakShutdownGuard::upgrade);
+        .try_hold()
+        .map_err(|_| Status::unavailable("not_accepting"))?;
     Ok(Prepared {
         job: Box::new(move |cancel, boundary| {
             let _reservation = reservation;
@@ -210,8 +210,8 @@ where
     let model = descriptor.model.clone();
     let guard = native
         .shutdown
-        .clone()
-        .map(rama::graceful::WeakShutdownGuard::upgrade);
+        .try_hold()
+        .map_err(|_| Status::unavailable("not_accepting"))?;
     Ok(Prepared {
         job: Box::new(move |cancel, boundary| {
             let _guard = guard;

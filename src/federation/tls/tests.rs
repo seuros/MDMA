@@ -345,12 +345,16 @@ fn issuer_and_leaf_separation_compare_key_material_not_spki_encoding() {
         let parsed = parse(&bytes).unwrap();
         let spki = parsed.public_key().raw;
         let offset = bytes.windows(spki.len()).position(|w| w == spki).unwrap();
-        let curve_oid = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+        // id-ecPublicKey, then the named curve OID whose last arc is changed.
+        let ec_public_key = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
         let curve = spki
-            .windows(curve_oid.len())
-            .position(|w| w == curve_oid)
-            .unwrap();
-        bytes[offset + curve + curve_oid.len() - 1] = 0x06;
+            .windows(ec_public_key.len())
+            .position(|w| w == ec_public_key)
+            .unwrap()
+            + ec_public_key.len();
+        assert_eq!(spki[curve], 0x06);
+        let last = curve + 1 + usize::from(spki[curve + 1]);
+        bytes[offset + last] ^= 1;
         let changed = CertificateDer::from(bytes);
         assert_ne!(
             parse(cert.as_ref()).unwrap().public_key().raw,

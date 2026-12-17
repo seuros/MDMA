@@ -38,8 +38,8 @@ bytemuck = "1"
 candle-core = "0.11"
 half = "2"
 hex = "0.4"
-mdns-sd = { version = "0.21", optional = true }
-rama = { version = "0.4", features = ["grpc", "rustls", "aws-lc", "tcp", "http-full"], optional = true }
+mdns-sd = { version = "0.23", optional = true }
+rama = { version = "0.5", features = ["grpc", "rustls", "aws-lc", "tcp", "http-full"], optional = true }
 rand = "0.10"
 rayon = "1"
 rocm-rs = { version = "0.5", default-features = false, features = ["macros"], optional = true }
@@ -51,12 +51,12 @@ sysinfo = { version = "0.40", default-features = false, features = ["disk", "net
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sha2 = "0.11"
-state-machines = { version = "0.32", optional = true }
+state-machines = { version = "0.36", optional = true }
 tempfile = "3"
 thiserror = "2"
-tokenizers = { version = "1.0.0-rc.3", default-features = false, features = [
-    "regex", "parallelism", "serialize", "normalizers", "bpe", "unigram", "wordpiece", "wordlevel",
-    "unicode-scripts",
+tokenizers = { version = "1", default-features = false, features = [
+    "regex", "parallelism", "serialize", "convert", "normalizers", "bpe", "unigram", "wordpiece",
+    "wordlevel", "unicode-scripts",
 ] }
 toml = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync", "macros", "time"], optional = true }
@@ -82,7 +82,11 @@ objc2-metal = { version = "0.3", default-features = false, features = [
 libc = { version = "0.2", optional = true }
 
 [build-dependencies]
-rama = { version = "0.4", features = ["grpc"], optional = true }
+rama = { version = "0.5", features = ["grpc"], optional = true }
+
+[dev-dependencies]
+# Paused-clock tests (`start_paused`).
+tokio = { version = "1", features = ["test-util"] }
 
 [features]
 default = ["cpu"]

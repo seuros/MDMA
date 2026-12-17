@@ -8,7 +8,7 @@ use super::signing::KeyPairHandle;
 use super::tls::{Binding, utc_ms};
 use super::trust::{Action, Store};
 use rama::extensions::{Extensions, ExtensionsRef, Ingress};
-use rama::graceful::WeakShutdownGuard;
+use rama::graceful::WeakScope;
 use rama::http::grpc::{Request, Response, Status, Streaming};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -68,7 +68,7 @@ pub struct ControlService {
     signer: Arc<Signer>,
     rate: Arc<Mutex<BTreeMap<String, (Instant, u32)>>>,
     inventory: Arc<dyn Inventory>,
-    shutdown: Option<WeakShutdownGuard>,
+    shutdown: WeakScope,
     execution: Option<super::execution::Service>,
     install: Option<super::install::Service>,
 }
@@ -101,7 +101,7 @@ impl ControlService {
             signer: Arc::new(signer),
             rate: Arc::new(Mutex::new(BTreeMap::new())),
             inventory: Arc::new(inventory::Empty),
-            shutdown: None,
+            shutdown: WeakScope::detached(),
             execution: None,
             install: None,
         }
@@ -112,7 +112,7 @@ impl ControlService {
         self
     }
 
-    pub(crate) fn with_shutdown(mut self, shutdown: Option<WeakShutdownGuard>) -> Self {
+    pub(crate) fn with_shutdown(mut self, shutdown: WeakScope) -> Self {
         self.shutdown = shutdown;
         self
     }
@@ -130,7 +130,7 @@ impl ControlService {
 
     fn inventory(&self, exports: &[String]) -> inventory::Snapshot {
         let mut snapshot = self.inventory.snapshot(exports);
-        if inventory::draining(self.shutdown.as_ref()) {
+        if self.shutdown.is_cancelled() {
             snapshot.state = ServerState::Draining;
             for model in &mut snapshot.models {
                 model.ready = false;

@@ -171,9 +171,16 @@ fn browser_gateway_serves_live_views_and_streams_generation() {
             |_| false,
         )
     };
+    let refused = get("/", "");
     assert!(
-        status_line(&get("/", "")).contains("403"),
+        status_line(&refused).contains("403"),
         "no capability, no page"
+    );
+    let refused = refused.to_ascii_lowercase();
+    assert!(
+        refused.contains("\r\ndate: ")
+            && refused.contains(concat!("\r\nserver: mdma-web/", env!("CARGO_PKG_VERSION"))),
+        "{refused}"
     );
     assert!(status_line(&http(port, &format!("GET / HTTP/1.1\r\nHost: evil.example:{port}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"), |_| false)).contains("403"));
     let login = get(&format!("/playground?token={token}"), "");

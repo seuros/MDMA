@@ -139,7 +139,7 @@ impl Node {
             let mut service = mdma::grpc::MdmaService::new(registry, "cpu");
             service.registry().hash_artifacts(|| false);
             let registry = service.registry().clone();
-            let executor = rama::rt::Executor::default();
+            let executor = rama::graceful::WeakScope::detached();
             let prepared = prepared
                 .with_native_service(&mut service, executor.clone())
                 .unwrap();

@@ -101,7 +101,7 @@ where
         prompt: &str,
         max_tokens: usize,
         cancel: CancellationToken,
-        guard: Option<ShutdownGuard>,
+        guard: Scope,
     ) -> BResult<(worker::Admission, Running)> {
         let prepared = self.prepare(
             prompt,
@@ -121,18 +121,14 @@ where
 {
     /// Revalidate identity/grants/deadline/power before invoking this. Memory
     /// is already reserved, but backend allocation can still fail in the job.
-    pub(crate) fn into_job(
-        self,
-        cancel: CancellationToken,
-        guard: Option<ShutdownGuard>,
-    ) -> (Tokens, Job) {
+    pub(crate) fn into_job(self, cancel: CancellationToken, guard: Scope) -> (Tokens, Job) {
         self.into_job_checked(cancel, guard, Arc::new(|| true))
     }
 
     pub(crate) fn into_job_checked(
         self,
         cancel: CancellationToken,
-        guard: Option<ShutdownGuard>,
+        guard: Scope,
         boundary: Boundary,
     ) -> (Tokens, Job) {
         let (tx, rx) = mpsc::channel(SLOTS);
@@ -187,7 +183,7 @@ where
         )
     }
 
-    pub(crate) fn start(self, cancel: CancellationToken, guard: Option<ShutdownGuard>) -> Running {
+    pub(crate) fn start(self, cancel: CancellationToken, guard: Scope) -> Running {
         let (tokens, job) = self.into_job(cancel, guard);
         Running {
             tokens,

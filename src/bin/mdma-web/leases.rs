@@ -7,7 +7,7 @@ use super::upstream::{Upstream, describe};
 use mdma::grpc::client::Client;
 use mdma::grpc::{AcquireRequest, ReleaseRequest, RenewRequest};
 use rama::futures::async_stream::stream_fn;
-use rama::graceful::WeakShutdownGuard;
+use rama::graceful::WeakScope;
 use rama::http::grpc::{Code, Request};
 use rama::http::service::web::extract::{Query, State};
 use rama::http::service::web::response::{IntoResponse, Sse};
@@ -111,10 +111,10 @@ impl Leases {
     }
 
     /// Renews until shutdown, then releases everything held.
-    pub async fn keep(&self, client: &Client, guard: WeakShutdownGuard) {
+    pub async fn keep(&self, client: &Client, scope: WeakScope) {
         loop {
             tokio::select! {
-                () = guard.cancelled() => break,
+                () = scope.cancelled() => break,
                 () = tokio::time::sleep(RENEW_EVERY) => self.renew(client).await,
             }
         }

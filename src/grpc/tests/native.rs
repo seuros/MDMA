@@ -5,7 +5,7 @@ use crate::backend::Backend;
 use crate::grpc::client::Client;
 use crate::memory::NativeMemoryBudget;
 use crate::registry::{Options, Source};
-use rama::graceful::Shutdown;
+use rama::graceful::Scope;
 use rama::http::grpc::Code;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -60,11 +60,9 @@ where
     assert!(weights > 0);
     let fixture = Fixture::new();
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-    let service = MdmaService::new(registry, name).with_shutdown_guard(shutdown.guard_weak());
-    let mut node = fixture
-        .start_on(Executor::graceful(shutdown.guard()), |_| service)
-        .await;
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let service = MdmaService::new(registry, name).with_shutdown_scope(shutdown.clone_weak());
+    let mut node = fixture.start_on(shutdown.clone_weak(), |_| service).await;
     let client = fixture.client(&node.url);
     let health = client
         .introspect(proto::IntrospectRequest {})
@@ -179,7 +177,8 @@ where
     }
     assert_eq!(drained, tiny);
     shutdown
-        .shutdown_with_limit(Duration::from_secs(120))
+        .with_grace(Duration::from_secs(120))
+        .join_once_cancelled()
         .await
         .unwrap();
     (&mut node.task).await.unwrap();
@@ -229,11 +228,9 @@ async fn models_that_do_not_fit_keep_the_mtls_listener_alive_and_drain_cleanly()
         .unwrap();
         let fixture = Fixture::new();
         let trigger = CancellationToken::new();
-        let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
-        let service = MdmaService::new(registry, "cpu").with_shutdown_guard(shutdown.guard_weak());
-        let mut node = fixture
-            .start_on(Executor::graceful(shutdown.guard()), |_| service)
-            .await;
+        let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
+        let service = MdmaService::new(registry, "cpu").with_shutdown_scope(shutdown.clone_weak());
+        let mut node = fixture.start_on(shutdown.clone_weak(), |_| service).await;
         let client = fixture.client(&node.url);
         for _ in 0..2 {
             let error = client
@@ -261,7 +258,8 @@ async fn models_that_do_not_fit_keep_the_mtls_listener_alive_and_drain_cleanly()
         }
         trigger.cancel();
         shutdown
-            .shutdown_with_limit(Duration::from_secs(2))
+            .with_grace(Duration::from_secs(2))
+            .join_once_cancelled()
             .await
             .unwrap();
         (&mut node.task).await.unwrap();

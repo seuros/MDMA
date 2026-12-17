@@ -7,7 +7,7 @@ use crate::session::{
     tracked::Tokens,
     worker::{Prepared, WorkerEnd},
 };
-use rama::graceful::ShutdownGuard;
+use rama::graceful::Scope;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -49,7 +49,7 @@ pub(super) fn launch_with_charge<B>(
     prepared: Prepared<B>,
     claim: Claim,
     cancel: CancellationToken,
-    guard: Option<ShutdownGuard>,
+    guard: Scope,
     charge: std::sync::Arc<tokio::sync::OwnedSemaphorePermit>,
     boundary: crate::session::tracked::Boundary,
 ) -> (Tokens, CompletionTask)
@@ -64,7 +64,7 @@ fn launch_inner<B, C: Send + 'static>(
     prepared: Prepared<B>,
     claim: Claim,
     cancel: CancellationToken,
-    guard: Option<ShutdownGuard>,
+    guard: Scope,
     charge: C,
     boundary: crate::session::tracked::Boundary,
 ) -> (Tokens, CompletionTask)

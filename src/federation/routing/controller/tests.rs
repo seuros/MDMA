@@ -20,7 +20,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rama::{
     Layer,
     extensions::{Extensions, Ingress},
-    graceful::Shutdown,
+    graceful::Scope,
     http::{HeaderMap, grpc::Code, server::HttpServer},
     tcp::server::TcpListener,
     tls::{
@@ -198,7 +198,7 @@ struct Live {
     digest: String,
     expected: serde_json::Value,
     stop: Option<oneshot::Sender<()>>,
-    shutdown: Option<Shutdown>,
+    shutdown: Option<Scope>,
     task: tokio::task::JoinHandle<()>,
     on_executor: OnExecutor,
     /// The executor loads from these on first use.
@@ -308,10 +308,10 @@ impl Live {
             prompts: Arc::new(Mutex::new(vec![])),
         };
         let (stop, stopped) = oneshot::channel();
-        let shutdown = Shutdown::new(async {
+        let shutdown = Scope::new().with_signal(async {
             let _ = stopped.await;
         });
-        let executor = Executor::graceful(shutdown.guard());
+        let executor = shutdown.clone_weak();
         let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
             .await
             .unwrap();
@@ -381,7 +381,7 @@ impl Live {
         };
         let cache = Cache::default();
         credentials
-            .poll(&cache, "local.mdma.test", Executor::default())
+            .poll(&cache, "local.mdma.test", WeakScope::detached())
             .await
             .unwrap();
         let routes = descriptors
@@ -399,7 +399,7 @@ impl Live {
                 },
             })
             .collect();
-        let router = Router::new(routes, credentials, cache, Executor::default(), &[]).unwrap();
+        let router = Router::new(routes, credentials, cache, WeakScope::detached(), &[]).unwrap();
         Self {
             fixture,
             router,
@@ -436,7 +436,7 @@ impl Live {
     async fn poll_catalog(&self) {
         self.router
             .credentials
-            .poll(&self.router.cache, "local.mdma.test", Executor::default())
+            .poll(&self.router.cache, "local.mdma.test", WeakScope::detached())
             .await
             .unwrap();
     }
@@ -489,7 +489,8 @@ impl Live {
         self.shutdown
             .take()
             .unwrap()
-            .shutdown_with_limit(Duration::from_secs(2))
+            .with_grace(Duration::from_secs(2))
+            .join_once_cancelled()
             .await
             .unwrap();
         tokio::time::timeout(Duration::from_secs(2), &mut self.task)
@@ -954,7 +955,7 @@ async fn alias_collisions_wrong_operation_missing_principal_and_invalid_input_do
             routes.clone(),
             live.router.credentials.clone(),
             live.router.cache.clone(),
-            Executor::default(),
+            WeakScope::detached(),
             &["remote-native".into()]
         )
         .is_err()
@@ -966,7 +967,7 @@ async fn alias_collisions_wrong_operation_missing_principal_and_invalid_input_do
             duplicate,
             live.router.credentials.clone(),
             live.router.cache.clone(),
-            Executor::default(),
+            WeakScope::detached(),
             &[]
         )
         .is_err()
@@ -1127,7 +1128,7 @@ async fn check_normal_client(live: Live) {
         std::slice::from_ref(&material.server_leaf),
         std::slice::from_ref(&material.root),
     );
-    let executor = Executor::default();
+    let executor = WeakScope::detached();
     let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
         .await
         .unwrap();
@@ -1146,15 +1147,14 @@ async fn check_normal_client(live: Live) {
     let server = tokio::spawn(async move { listener.serve(service).await });
     let client_config = material.client;
     let tls = TlsClientConfig::new()
-        .with_server_name(rama::net::address::Host::from_static("local.mdma.test"))
+        .with_server_name(rama::net::address::Domain::from_static("local.mdma.test"))
         .with_modify_rustls_config(move |_| Ok(client_config.clone()));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     let client = grpc::MdmaClient::new(

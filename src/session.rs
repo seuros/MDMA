@@ -4,7 +4,7 @@ use crate::backend::{Backend, Result as BResult};
 use crate::model::Model;
 use crate::sampler::{Sampler, SamplerConfig};
 use crate::tokenizer::Tokenizer;
-use rama::graceful::ShutdownGuard;
+use rama::graceful::Scope;
 use rama::stream::Stream;
 use rama::stream::wrappers::ReceiverStream;
 use state_machines::state_machine;
@@ -136,7 +136,7 @@ where
         max_tokens: usize,
         cancel: CancellationToken,
     ) -> BResult<CancelOnDrop<ReceiverStream<BResult<GeneratedToken>>>> {
-        self.generate_guarded(prompt, max_tokens, cancel, None)
+        self.generate_guarded(prompt, max_tokens, cancel, Scope::detached())
     }
 
     pub(crate) fn generate_guarded(
@@ -144,7 +144,7 @@ where
         prompt: &str,
         max_tokens: usize,
         cancel: CancellationToken,
-        guard: Option<ShutdownGuard>,
+        guard: Scope,
     ) -> BResult<CancelOnDrop<ReceiverStream<BResult<GeneratedToken>>>> {
         let (tx, rx) = mpsc::channel(TOKEN_STREAM_CAPACITY);
         let prepared = self.prepare(

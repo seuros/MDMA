@@ -139,9 +139,9 @@ fn power_changes_keep_the_offer_critical_and_dead_watchers_withdraw_readiness() 
 #[tokio::test]
 async fn shutdown_overrides_power_and_marks_all_models_unready() {
     let trigger = tokio_util::sync::CancellationToken::new();
-    let shutdown = rama::graceful::Shutdown::new(trigger.clone().cancelled_owned());
-    let weak = shutdown.guard_weak();
-    let service = native_service().with_shutdown_guard(weak.clone());
+    let shutdown = rama::graceful::Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let weak = shutdown.clone_weak();
+    let service = native_service().with_shutdown_scope(weak.clone());
     let inventory = service.federation_inventory();
     assert!(
         inventory

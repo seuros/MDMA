@@ -42,10 +42,10 @@ impl Fixture {
 
     pub(super) async fn start_on<S: proto::mdma_server::Mdma>(
         &self,
-        executor: Executor,
+        scope: WeakScope,
         make_service: impl FnOnce(&str) -> S,
     ) -> Node {
-        let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
+        let listener = TcpListener::bind_address("127.0.0.1:0", scope.clone())
             .await
             .unwrap();
         let addr = listener.local_addr().unwrap();
@@ -61,7 +61,7 @@ impl Fixture {
             ]))
             .with_alpn_http_auto();
         let service = TlsAcceptorLayer::new(tls)
-            .into_layer(HttpServer::auto(executor).service(MdmaServer::new(make_service(&url))));
+            .into_layer(HttpServer::auto(scope).service(MdmaServer::new(make_service(&url))));
         Node {
             url,
             addr,

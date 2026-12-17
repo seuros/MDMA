@@ -293,14 +293,19 @@ async fn explicit_execution_requires_actual_native_integration() {
     let mut fixture = Fixture::new();
     fixture.config.enable_execution = true;
     let prepared = fixture.prepare().unwrap();
-    let listener = TcpListener::bind_address("127.0.0.1:0", Executor::default())
+    let listener = TcpListener::bind_address("127.0.0.1:0", WeakScope::detached())
         .await
         .unwrap();
-    assert!(prepared.serve(listener, Executor::default()).await.is_err());
+    assert!(
+        prepared
+            .serve(listener, WeakScope::detached())
+            .await
+            .is_err()
+    );
     let prepared = fixture.prepare().unwrap();
     let mut native = crate::federation::inventory::tests::native_service();
     let prepared = prepared
-        .with_native_service(&mut native, Executor::default())
+        .with_native_service(&mut native, WeakScope::detached())
         .unwrap();
     assert!(prepared.execution_enabled());
     let error = prepared
@@ -367,7 +372,7 @@ fn routing_flags_are_explicit_require_polling_imports_and_do_not_shadow_local_mo
     let mut native = crate::federation::inventory::tests::native_service();
     assert!(
         prepared
-            .with_native_service(&mut native, Executor::default())
+            .with_native_service(&mut native, WeakScope::detached())
             .is_err(),
         "cannot shadow local model"
     );
@@ -375,7 +380,7 @@ fn routing_flags_are_explicit_require_polling_imports_and_do_not_shadow_local_mo
     let prepared = fixture
         .prepare()
         .unwrap()
-        .with_native_service(&mut native, Executor::default())
+        .with_native_service(&mut native, WeakScope::detached())
         .unwrap();
     assert!(prepared.client_policy.routing);
     assert!(

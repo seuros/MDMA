@@ -237,9 +237,9 @@ async fn readiness_or_policy_change_during_signing_cannot_publish_a_stale_snapsh
 async fn control_only_shutdown_signs_draining_empty_catalog() {
     let (_f, service, binding) = setup();
     let trigger = tokio_util::sync::CancellationToken::new();
-    let shutdown = rama::graceful::Shutdown::new(trigger.clone().cancelled_owned());
-    let weak = shutdown.guard_weak();
-    let service = service.with_shutdown(Some(weak.clone()));
+    let shutdown = rama::graceful::Scope::new().with_signal(trigger.clone().cancelled_owned());
+    let weak = shutdown.clone_weak();
+    let service = service.with_shutdown(weak.clone());
     trigger.cancel();
     weak.cancelled().await;
     let body = verify_reply(
@@ -528,8 +528,8 @@ async fn actual_mtls_synthesis_requires_deadline_grant_and_exact_selection_then_
     use rama::tls::{client::TlsClientConfig, server::TlsServerConfig};
     use rama::{
         Layer,
+        graceful::WeakScope,
         http::{Body, client::EasyHttpConnectorBuilder, server::HttpServer},
-        rt::Executor,
         tcp::server::TcpListener,
     };
     let (f, service, _) = setup();
@@ -537,7 +537,7 @@ async fn actual_mtls_synthesis_requires_deadline_grant_and_exact_selection_then_
     let descriptor = native.federation_executor().descriptor("native").unwrap();
     let service = service.with_execution(native.federation_executor());
     let (tls_client, tls_server) = f.configs();
-    let executor = Executor::default();
+    let executor = WeakScope::detached();
     let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
         .await
         .unwrap();
@@ -557,15 +557,14 @@ async fn actual_mtls_synthesis_requires_deadline_grant_and_exact_selection_then_
     );
     let task = tokio::spawn(async move { listener.serve(server).await });
     let tls = TlsClientConfig::new()
-        .with_server_name(rama::net::address::Host::from_static("local.mdma.test"))
+        .with_server_name(rama::net::address::Domain::from_static("local.mdma.test"))
         .with_modify_rustls_config(move |_| Ok(tls_client.clone()));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     let client = FederationClient::new(
@@ -664,10 +663,10 @@ impl rama::Service<rama::http::Request> for WireTransport {
 #[tokio::test]
 async fn actual_http2_mtls_listener_preserves_binding_and_signed_native_catalog() {
     use rama::Layer;
+    use rama::graceful::WeakScope;
     use rama::http::Body;
     use rama::http::client::EasyHttpConnectorBuilder;
     use rama::http::server::HttpServer;
-    use rama::rt::Executor;
     use rama::tcp::server::TcpListener;
     use rama::tls::rustls::client::RustlsClientConfigExt;
     use rama::tls::rustls::server::{RustlsServerConfigExt, TlsAcceptorLayer};
@@ -681,7 +680,7 @@ async fn actual_http2_mtls_listener_preserves_binding_and_signed_native_catalog(
     let signing_public_key = service.signer.public_key();
     let (client, server) = f.configs();
     let grpc = service.into_server();
-    let executor = Executor::default();
+    let executor = WeakScope::detached();
     let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
         .await
         .unwrap();
@@ -696,15 +695,14 @@ async fn actual_http2_mtls_listener_preserves_binding_and_signed_native_catalog(
     ));
     let task = tokio::spawn(async move { listener.serve(acceptor).await });
     let tls = TlsClientConfig::new()
-        .with_server_name(rama::net::address::Host::from_static("local.mdma.test"))
+        .with_server_name(rama::net::address::Domain::from_static("local.mdma.test"))
         .with_modify_rustls_config(move |_| Ok(client.clone()));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     let client = FederationClient::new(

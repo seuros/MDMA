@@ -15,7 +15,7 @@ use rama::tls::rustls::{
     server::{RustlsServerConfigExt, TlsAcceptorLayer},
 };
 use rama::tls::server::TlsServerConfig;
-use rama::{Layer, error::BoxError, http::server::HttpServer, rt::Executor};
+use rama::{Layer, error::BoxError, graceful::WeakScope, http::server::HttpServer};
 use serde::{Deserialize, Serialize};
 use std::{
     io::Read,
@@ -290,7 +290,7 @@ impl Prepared {
     pub fn with_native_service<B>(
         mut self,
         service: &mut crate::grpc::MdmaService<B>,
-        executor: Executor,
+        scope: WeakScope,
     ) -> Result<Self, BoxError>
     where
         B: crate::backend::Backend + Send + Sync + 'static,
@@ -314,7 +314,7 @@ impl Prepared {
                 routes,
                 credentials,
                 cache,
-                executor.clone(),
+                scope.clone(),
                 &service.federation_local_names(),
             )?;
             table = router.table().clone();
@@ -324,7 +324,7 @@ impl Prepared {
                     path,
                     self.saved.clone(),
                     service.federation_folder(),
-                    executor,
+                    scope,
                 ));
             }
             service.set_federation_router(router);
@@ -355,22 +355,18 @@ impl Prepared {
         self.accepts_installs
     }
 
-    pub async fn bind(&self, executor: Executor) -> Result<TcpListener, BoxError> {
-        TcpListener::bind_address(self.listen.to_string(), executor).await
+    pub async fn bind(&self, scope: WeakScope) -> Result<TcpListener, BoxError> {
+        TcpListener::bind_address(self.listen.to_string(), scope).await
     }
 
-    pub async fn serve(self, listener: TcpListener, executor: Executor) -> Result<(), BoxError> {
+    pub async fn serve(self, listener: TcpListener, scope: WeakScope) -> Result<(), BoxError> {
         if !self.integrated && (self.execution_enabled || self.client_policy.routing) {
             return Err("workloads require native service integration; control-only mode cannot execute or route".into());
         }
-        let service = self.service.with_shutdown(
-            executor
-                .guard()
-                .map(rama::graceful::ShutdownGuard::clone_weak),
-        );
+        let service = self.service.with_shutdown(scope.clone());
         let config = self.config;
         let tls = TlsServerConfig::new().with_modify_rustls_config(move |_| Ok(config.clone()));
-        let mut http = HttpServer::new_h2(executor.clone());
+        let mut http = HttpServer::new_h2(scope.clone());
         http.h2_mut().set_max_send_buf_size(1);
         http.h2_mut().set_max_concurrent_streams(2);
         http.h2_mut().set_max_header_list_size(16 * 1024);
@@ -382,7 +378,7 @@ impl Prepared {
         let service = super::execution::ingress::Connections::new(service);
         let polls = async move {
             match self.polling {
-                Some(poller) => poller.run(executor).await,
+                Some(poller) => poller.run(scope).await,
                 None => std::future::pending::<Result<(), BoxError>>().await,
             }
         };

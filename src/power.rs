@@ -1,7 +1,7 @@
 //! Request admission and limits derived from host and GPU power readings.
 //! Battery operation or GPU power caps degrade service; critically low
 //! battery rejects new generations.
-use rama::graceful::ShutdownGuard;
+use rama::graceful::Scope;
 use state_machines::state_machine;
 use std::io;
 use std::time::Duration;
@@ -393,12 +393,12 @@ impl<S: PowerSource> PowerWatcher<S> {
 /// Poll `source` until shutdown begins, then publish `Draining` and exit.
 /// The first read happens before this returns, so the receiver never shows
 /// `Serving` on a host that is already on battery; call it from a blocking
-/// context. The task holds `guard`, so shutdown waits for it; it exits
+/// context. The task holds `scope`, so shutdown waits for it; it exits
 /// promptly.
 pub fn spawn_power_watcher<S: PowerSource>(
     source: S,
     policy: WatchPolicy,
-    guard: ShutdownGuard,
+    scope: Scope,
 ) -> watch::Receiver<PowerStatus> {
     let (mut watcher, rx) = PowerWatcher::new(source, policy);
     watcher.poll();
@@ -409,14 +409,15 @@ pub fn spawn_power_watcher<S: PowerSource>(
         describe(status.reading),
         policy.poll.as_secs()
     );
-    tokio::spawn(async move {
+    let stop = scope.clone_weak();
+    scope.into_spawn_task(async move {
         let mut watcher = Some(watcher);
         let start = tokio::time::Instant::now() + policy.poll;
         let mut interval = tokio::time::interval_at(start, policy.poll);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
-                () = guard.cancelled() => break,
+                () = stop.cancelled() => break,
                 _ = interval.tick() => {
                     // Power-source reads may block; keep them off the async workers.
                     let mut w = watcher.take().expect("each poll returns the watcher");

@@ -1,11 +1,10 @@
 use crate::gguf::{GgufModel, tests::Fixture};
 use crate::tokenizer::Tokenizer;
 use candle_core::quantized::gguf_file::Value;
-use tokenizers::pre_tokenizers::byte_level::ByteLevel;
 
 fn fixture(pre: &str) -> Fixture {
     let mut f = Fixture::new(1, 8);
-    let mut alphabet: Vec<_> = ByteLevel::alphabet().into_iter().collect();
+    let mut alphabet: Vec<_> = super::byte_alphabet().collect();
     alphabet.sort_unstable();
     let mut pieces: Vec<_> = alphabet.into_iter().map(|c| c.to_string()).collect();
     pieces.extend(

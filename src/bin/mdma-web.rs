@@ -29,16 +29,16 @@ use config::Config;
 use pages::View;
 use rama::Layer;
 use rama::error::BoxError;
-use rama::graceful::{Shutdown, ShutdownGuard};
+use rama::graceful::Scope;
 use rama::http::layer::compression::CompressionLayer;
 use rama::http::layer::error_handling::ErrorHandler;
+use rama::http::layer::required_header::AddRequiredResponseHeadersLayer;
 use rama::http::server::HttpServer;
 use rama::http::service::web::Router;
 use rama::http::service::web::extract::{Path, State};
 use rama::http::service::web::response::{
     Css, DatastarScript, DatastarSourceMap, Html, IntoResponse, Script,
 };
-use rama::rt::Executor;
 use rama::tcp::server::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
@@ -68,7 +68,7 @@ async fn view(
     render(path.view, &upstream)
 }
 
-async fn serve(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
+async fn serve(config: Config, scope: Scope) -> Result<(), BoxError> {
     let client = mdma::grpc::client::mtls_client(
         &config.server,
         config.tls_cert.as_ref(),
@@ -76,8 +76,7 @@ async fn serve(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
         config.tls_ca.as_ref(),
     )?;
     let rpc_timeout = deadline::timeout(|name| std::env::var(name))?.or(Some(deadline::MAX));
-    let executor = Executor::graceful(guard.clone());
-    let listener = TcpListener::bind_address(config.listen.to_string(), executor.clone()).await?;
+    let listener = TcpListener::bind_address(config.listen.to_string(), scope.clone_weak()).await?;
     let bound = listener.local_addr()?;
     let token = auth::generate_token()?;
     let capability = auth::Capability::new(token.clone(), bound.port());
@@ -89,7 +88,7 @@ async fn serve(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
         rpc_timeout,
         config.max_streams,
         config.watch_interval,
-        &guard,
+        &scope,
     );
 
     let router = Router::new_with_state(upstream)
@@ -105,8 +104,12 @@ async fn serve(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
         .with_get("/assets/datastar.js.map", DatastarSourceMap::default())
         .with_get("/assets/scene.js", Script(SCENE_JS))
         .with_get("/assets/style.css", Css(STYLE_CSS));
-    let app =
-        CompressionLayer::new().into_layer(auth::Guard::new(ErrorHandler::new(router), capability));
+    // Outermost, so refusals carry `Date` and `Server` too.
+    let app = (
+        AddRequiredResponseHeadersLayer::new(),
+        CompressionLayer::new(),
+    )
+        .into_layer(auth::Guard::new(ErrorHandler::new(router), capability));
 
     eprintln!("mdma-web listening on http://{bound}/?token={token}");
     eprintln!(
@@ -114,23 +117,26 @@ async fn serve(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
         config.server, config.max_streams
     );
     listener
-        .serve(HttpServer::auto(executor).service(Arc::new(app)))
+        .serve(HttpServer::auto(&scope).service(Arc::new(app)))
         .await;
     Ok(())
 }
 
 fn main() -> Result<(), BoxError> {
     let config = Config::load(|name| std::env::var(name))?;
+    rama::http::header::set_identity(concat!("mdma-web/", env!("CARGO_PKG_VERSION")))?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     let result = runtime.block_on(async {
-        let shutdown = Shutdown::new(async {
-            rama::graceful::default_signal().await;
-            eprintln!("mdma-web stopping");
-        });
-        let server = serve(config, shutdown.guard());
-        let drain = shutdown.shutdown_with_limit(SHUTDOWN_LIMIT);
+        let scope = Scope::new()
+            .with_signal(async {
+                rama::graceful::default_signal().await;
+                eprintln!("mdma-web stopping");
+            })
+            .with_grace(SHUTDOWN_LIMIT);
+        let server = serve(config, scope.clone());
+        let drain = scope.join_once_cancelled();
         tokio::pin!(drain);
         let drained = tokio::select! {
             result = server => {

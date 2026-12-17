@@ -314,8 +314,8 @@ where
         let guard = self
             .inventory
             .shutdown
-            .clone()
-            .map(rama::graceful::WeakShutdownGuard::upgrade);
+            .try_hold()
+            .map_err(|_| Status::unavailable("not_accepting"))?;
         Ok(Prepared {
             admission,
             launch: Box::new(move |claim, cancel, response_permit, boundary| {

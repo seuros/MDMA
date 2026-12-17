@@ -82,7 +82,7 @@ where
     assert_eq!(manifest["kv_dtype"].as_str(), Some("none"));
     let inventory = crate::federation::inventory::Native {
         registry: std::sync::Arc::new(registry),
-        shutdown: None,
+        shutdown: rama::graceful::WeakScope::detached(),
         power: None,
         host: std::sync::Arc::default(),
         max_output_tokens: usize::MAX,

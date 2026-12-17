@@ -844,7 +844,7 @@ where
     }
     let inventory = crate::federation::inventory::Native {
         registry: Arc::new(gpu),
-        shutdown: None,
+        shutdown: rama::graceful::WeakScope::detached(),
         power: None,
         host: Arc::default(),
         max_output_tokens: usize::MAX,

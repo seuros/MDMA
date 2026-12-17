@@ -226,13 +226,13 @@ fn budget_kv_sizing_uses_the_backends_element_width() {
 
 #[tokio::test]
 async fn budget_stays_charged_until_cancelled_decoder_teardown_finishes() {
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use std::time::Duration;
 
     let peak = request_bytes(3, 40);
     let (session, budget, weights) = budget_session(peak);
     let trigger = CancellationToken::new();
-    let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
+    let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
     let (started, tearing_down) = tokio::sync::oneshot::channel();
     let (release, wait) = std::sync::mpsc::channel();
     *session.backend.on_decoder_drop.lock().unwrap() = Some(Box::new(move || {
@@ -240,12 +240,7 @@ async fn budget_stays_charged_until_cancelled_decoder_teardown_finishes() {
         wait.recv_timeout(Duration::from_secs(5)).unwrap();
     }));
     let mut stream = session
-        .generate_guarded(
-            "abc",
-            40,
-            CancellationToken::new(),
-            Some(shutdown.guard_weak().upgrade()),
-        )
+        .generate_guarded("abc", 40, CancellationToken::new(), shutdown.clone())
         .unwrap();
     assert!(stream.next().await.unwrap().is_ok());
     tokio::time::timeout(Duration::from_secs(2), async {
@@ -267,7 +262,8 @@ async fn budget_stays_charged_until_cancelled_decoder_teardown_finishes() {
     release.send(()).unwrap();
     trigger.cancel();
     shutdown
-        .shutdown_with_limit(Duration::from_secs(2))
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled()
         .await
         .unwrap();
     assert_eq!(held, weights + peak);
@@ -376,7 +372,7 @@ async fn budget_precancelled_request_needs_no_spare_bytes() {
 
 #[test]
 fn budget_is_shared_while_queued_and_refunded_after_disconnect_cleanup() {
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use std::time::Duration;
 
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -395,7 +391,7 @@ fn budget_is_shared_while_queued_and_refunded_after_disconnect_cleanup() {
             64,
         );
         let trigger = CancellationToken::new();
-        let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
+        let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
         let (release, wait) = std::sync::mpsc::channel();
         let (started, ready) = std::sync::mpsc::channel();
         let blocker = tokio::task::spawn_blocking(move || {
@@ -404,12 +400,7 @@ fn budget_is_shared_while_queued_and_refunded_after_disconnect_cleanup() {
         });
         ready.recv_timeout(Duration::from_secs(5)).unwrap();
         let stream = session
-            .generate_guarded(
-                "abc",
-                4,
-                CancellationToken::new(),
-                Some(shutdown.guard_weak().upgrade()),
-            )
+            .generate_guarded("abc", 4, CancellationToken::new(), shutdown.clone())
             .unwrap();
         assert_eq!(budget.used(), weights + peak);
         assert_matches!(
@@ -429,7 +420,8 @@ fn budget_is_shared_while_queued_and_refunded_after_disconnect_cleanup() {
         blocker.await.unwrap();
         trigger.cancel();
         shutdown
-            .shutdown_with_limit(Duration::from_secs(2))
+            .with_grace(Duration::from_secs(2))
+            .join_once_cancelled()
             .await
             .unwrap();
         assert_eq!(budget.used(), weights);
@@ -578,7 +570,7 @@ async fn precancelled_requests_allocate_nothing() {
 
 #[test]
 fn allocation_waits_for_worker_and_queued_disconnect_skips_it() {
-    use rama::graceful::Shutdown;
+    use rama::graceful::Scope;
     use std::time::Duration;
 
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -590,7 +582,7 @@ fn allocation_waits_for_worker_and_queued_disconnect_skips_it() {
         for disconnect in [false, true] {
             let session = tiny_session(64);
             let trigger = CancellationToken::new();
-            let shutdown = Shutdown::new(trigger.clone().cancelled_owned());
+            let shutdown = Scope::new().with_signal(trigger.clone().cancelled_owned());
             let (release, wait) = std::sync::mpsc::channel();
             let (started, ready) = std::sync::mpsc::channel();
             let blocker = tokio::task::spawn_blocking(move || {
@@ -602,7 +594,7 @@ fn allocation_waits_for_worker_and_queued_disconnect_skips_it() {
                 "abc",
                 4,
                 CancellationToken::new(),
-                Some(shutdown.guard_weak().upgrade()),
+                shutdown.clone(),
             ));
             let before_release = session.backend.allocations.load(SeqCst);
             if disconnect {
@@ -615,7 +607,8 @@ fn allocation_waits_for_worker_and_queued_disconnect_skips_it() {
             }
             trigger.cancel();
             shutdown
-                .shutdown_with_limit(Duration::from_secs(2))
+                .with_grace(Duration::from_secs(2))
+                .join_once_cancelled()
                 .await
                 .unwrap();
             assert_eq!(before_release, 0, "no allocation on the async caller");

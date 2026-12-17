@@ -11,7 +11,7 @@ use rama::{
         future::BoxFuture,
         stream::{FuturesUnordered, StreamExt},
     },
-    rt::Executor,
+    graceful::WeakScope,
 };
 use std::{
     collections::BTreeMap,
@@ -119,7 +119,7 @@ impl Poller {
         }
     }
 
-    pub async fn run(self, executor: Executor) -> Result<(), BoxError> {
+    pub async fn run(self, scope: WeakScope) -> Result<(), BoxError> {
         let mut changes = self.credentials.store.subscribe();
         let mut schedule = BTreeMap::new();
         let first = self.credentials.store.snapshot()?;
@@ -127,12 +127,7 @@ impl Poller {
         synchronize(&mut schedule, &first, Instant::now())?;
         let mut pending: FuturesUnordered<BoxFuture<'static, (String, bool)>> =
             FuturesUnordered::new();
-        let stopping = async {
-            match executor.guard() {
-                Some(guard) => guard.cancelled().await,
-                None => std::future::pending::<()>().await,
-            }
-        };
+        let stopping = scope.cancelled();
         tokio::pin!(stopping);
         loop {
             let now = Instant::now();
@@ -144,9 +139,9 @@ impl Poller {
             ) {
                 let credentials = self.credentials.clone();
                 let cache = self.cache.clone();
-                let executor = executor.clone();
+                let scope = scope.clone();
                 pending.push(Box::pin(async move {
-                    let result = credentials.poll(&cache, &id, executor).await;
+                    let result = credentials.poll(&cache, &id, scope).await;
                     let success = result.is_ok();
                     let category = result.as_ref().err().map_or("none", |error| {
                         match error.downcast_ref::<crate::federation::catalog_cache::Error>() {

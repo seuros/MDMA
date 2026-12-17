@@ -15,10 +15,8 @@ use rama::Layer;
 use rama::crypto::pki_types::pem::{Error as PemError, PemObject};
 use rama::crypto::pki_types::{CertificateDer, PrivateKeyDer};
 use rama::error::BoxError;
-use rama::futures::FutureExt;
-use rama::graceful::{Shutdown, ShutdownGuard};
+use rama::graceful::Scope;
 use rama::http::server::HttpServer;
-use rama::rt::Executor;
 use rama::tcp::server::TcpListener;
 use rama::tls::rustls::server::TlsAcceptorLayer;
 use rama::tls::server::{ClientVerifyMode, ServerAuthData, TlsServerConfig};
@@ -42,7 +40,7 @@ async fn run<B>(
     init_backend: impl FnOnce() -> mdma::backend::Result<B> + Send + 'static,
     backend_name: &'static str,
     mut config: Config,
-    guard: ShutdownGuard,
+    scope: Scope,
 ) -> Result<(), BoxError>
 where
     B: Backend + Send + Sync + 'static,
@@ -50,8 +48,8 @@ where
 {
     let listen = config.listen;
     let mut power = config.power.take();
-    let executor = Executor::graceful(guard.clone());
-    let federation_executor = executor.clone();
+    // Background tasks hold the scope; the listeners only observe it.
+    let background = scope.clone();
     let startup = tokio::task::spawn_blocking(move || {
         // Device initialization/JIT must not block the shutdown supervisor either.
         let mut backend = init_backend()?;
@@ -122,7 +120,7 @@ where
         let host = mdma::host::detect(&config.node, &backend.device_label().unwrap_or_else(|| backend_name.to_owned()));
         eprintln!("mdma node {}: {} {} ({})", host.name, host.os_name, host.arch, host.device);
         let mut service = MdmaService::new(registry, backend_name)
-            .with_shutdown_guard(guard.clone_weak())
+            .with_shutdown_scope(background.clone_weak())
             .with_memory_budget(memory)
             .with_operators(std::mem::take(&mut config.operators))
             .with_admins(std::mem::take(&mut config.admins))
@@ -130,22 +128,20 @@ where
             .with_host(host);
         if federation.is_some() {
             // Federation names a model by its bytes; hash them before the first load.
-            let (registry, stop) = (service.registry().clone(), guard.clone_weak());
+            let (registry, stop) = (service.registry().clone(), background.clone_weak());
             std::thread::spawn(move || {
                 let started = std::time::Instant::now();
-                registry.hash_artifacts(|| stop.cancelled().now_or_never().is_some());
+                registry.hash_artifacts(|| stop.is_cancelled());
                 eprintln!("mdma federation: model files hashed in {:.1}s", started.elapsed().as_secs_f64());
             });
         }
         // Lease expiry and idle unload.
-        let (registry, idle, stop) = (service.registry().clone(), config.idle_unload, guard.clone_weak());
-        guard.spawn_task(async move {
+        let (registry, idle) = (service.registry().clone(), config.idle_unload);
+        background.spawn_cancellable_task(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
             loop {
-                tokio::select! {
-                    () = stop.cancelled() => return,
-                    _ = tick.tick() => registry.sweep(std::time::Instant::now(), idle),
-                }
+                tick.tick().await;
+                registry.sweep(std::time::Instant::now(), idle);
             }
         });
         if let Some(power) = power {
@@ -158,11 +154,11 @@ where
                 )) as Box<dyn mdma::power::PowerSource>,
                 None => mdma::power::default_source(),
             };
-            let status = mdma::power::spawn_power_watcher(source, power.watch, guard.clone());
+            let status = mdma::power::spawn_power_watcher(source, power.watch, background.clone());
             service = service.with_power(status, power.degraded);
         }
         let federation = federation.map(|runtime|
-            runtime.with_native_service(&mut service, federation_executor)
+            runtime.with_native_service(&mut service, background.clone_weak())
         ).transpose()?;
         Ok::<_, BoxError>(Some((MdmaServer::new(service), tls_config, federation)))
     })
@@ -172,28 +168,23 @@ where
     };
 
     // Do not open a new listening socket if stop was requested during startup.
-    if executor
-        .guard()
-        .expect("Executor::graceful always carries a shutdown guard")
-        .cancelled()
-        .now_or_never()
-        .is_some()
-    {
+    if scope.is_cancelled() {
         return Ok(());
     }
     let client_policy = federation.as_ref().map_or_else(
         Default::default,
         mdma::federation::runtime::Prepared::client_policy,
     );
-    let tcp_service = client_policy.connection_service(
-        TlsAcceptorLayer::new(tls_config).into_layer(client_policy.tls_service(
-            HttpServer::auto(executor.clone()).service(client_policy.http_service(grpc_svc)),
-        )),
-    );
+    let tcp_service =
+        client_policy.connection_service(TlsAcceptorLayer::new(tls_config).into_layer(
+            client_policy.tls_service(
+                HttpServer::auto(&scope).service(client_policy.http_service(grpc_svc)),
+            ),
+        ));
 
-    let listener = TcpListener::bind_address(listen.to_string(), executor.clone()).await?;
+    let listener = TcpListener::bind_address(listen.to_string(), scope.clone_weak()).await?;
     let federation_listener = match &federation {
-        Some(runtime) => Some(runtime.bind(executor.clone()).await?),
+        Some(runtime) => Some(runtime.bind(scope.clone_weak()).await?),
         None => None,
     };
     eprintln!(
@@ -211,7 +202,7 @@ where
     }
     let peers = async move {
         match (federation, federation_listener) {
-            (Some(runtime), Some(listener)) => runtime.serve(listener, executor).await,
+            (Some(runtime), Some(listener)) => runtime.serve(listener, scope.clone_weak()).await,
             _ => std::future::pending::<Result<(), BoxError>>().await,
         }
     };
@@ -257,9 +248,8 @@ fn gpu_probe<B: 'static>(backend: &B) -> Option<Box<dyn mdma::power::GpuProbe>> 
     None
 }
 
-async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
+async fn launch(config: Config, scope: Scope) -> Result<(), BoxError> {
     if matches!(&config.models, ModelsSource::ControlOnly) {
-        let executor = Executor::graceful(guard.clone());
         let prepared = tokio::task::spawn_blocking(move || {
             let path = config
                 .federation_config
@@ -272,15 +262,15 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
             )
         })
         .await??;
-        if guard.cancelled().now_or_never().is_some() {
+        if scope.is_cancelled() {
             return Ok(());
         }
-        let listener = prepared.bind(executor.clone()).await?;
+        let listener = prepared.bind(scope.clone_weak()).await?;
         eprintln!(
             "mdma federation control-only listening on {} (strict mTLS, no client listener or workloads)",
             listener.local_addr()?
         );
-        prepared.serve(listener, executor).await?;
+        prepared.serve(listener, scope.clone_weak()).await?;
         return Ok(());
     }
     let isa = mdma::backend::cpu::init(config.cpu_matmul)?;
@@ -291,7 +281,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
         isa.features.join(", ")
     );
     match config.backend.as_str() {
-        "cpu" => run(|| Ok(CpuBackend), "cpu", config, guard).await,
+        "cpu" => run(|| Ok(CpuBackend), "cpu", config, scope).await,
         #[cfg(feature = "rocm")]
         "rocm" => {
             let reference = config.rocm_f32;
@@ -305,7 +295,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 },
                 "rocm",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -317,7 +307,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 mdma::backend::level0::Level0Backend::new,
                 "level0",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -329,7 +319,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 mdma::backend::vulkan::VulkanBackend::new,
                 "vulkan",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -345,7 +335,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 },
                 "cuda",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -361,7 +351,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 },
                 "metal",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -375,7 +365,7 @@ async fn launch(config: Config, guard: ShutdownGuard) -> Result<(), BoxError> {
                 mdma::backend::coral::CoralBackend::new,
                 "coral",
                 config,
-                guard,
+                scope,
             )
             .await
         }
@@ -401,15 +391,14 @@ fn main() -> Result<(), BoxError> {
         .build()?;
     let result = runtime.block_on(async {
         let signal = lifecycle::shutdown_signal()?;
-        let shutdown = Shutdown::new(async move {
+        let scope = Scope::new().with_signal(async move {
             signal.await;
             eprintln!(
                 "mdma stopping: draining requests for up to {}s",
                 limit.as_secs()
             );
         });
-        let guard = shutdown.guard();
-        lifecycle::supervise(shutdown, launch(config, guard), limit).await
+        lifecycle::supervise(scope.clone(), launch(config, scope), limit).await
     });
     // Runtime::drop waits indefinitely for spawn_blocking, even after a drain timeout.
     runtime.shutdown_timeout(Duration::ZERO);

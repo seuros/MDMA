@@ -16,8 +16,8 @@ use rama::tls::rustls::{client::TlsStream, dep::tokio_rustls::TlsConnector};
 use rama::{
     Service,
     error::BoxError,
+    graceful::WeakScope,
     http::{Body, Request, Response, grpc::Status},
-    rt::Executor,
 };
 use std::{future::Future, pin::Pin, sync::Arc, time::Instant};
 
@@ -110,11 +110,11 @@ impl Credentials {
         &self,
         cache: &Cache,
         peer_id: &str,
-        executor: Executor,
+        scope: WeakScope,
     ) -> Result<CatalogBody, BoxError> {
         let deadline = Instant::now() + POLL_TIMEOUT;
         let mut changes = self.store.subscribe();
-        let operation = self.exchange(cache, peer_id, executor, deadline);
+        let operation = self.exchange(cache, peer_id, scope, deadline);
         tokio::select! {
             biased;
             _ = changes.changed() => Err("trust changed during catalog poll".into()),
@@ -127,10 +127,10 @@ impl Credentials {
         &self,
         cache: &Cache,
         peer_id: &str,
-        executor: Executor,
+        scope: WeakScope,
         deadline: Instant,
     ) -> Result<CatalogBody, BoxError> {
-        let connected = self.connect(peer_id, Action::PollCatalog, executor).await?;
+        let connected = self.connect(peer_id, Action::PollCatalog, scope).await?;
         let poll = cache.begin_until(
             &self.store,
             &connected.binding,
@@ -178,7 +178,7 @@ impl Credentials {
         &self,
         peer_id: &str,
         action: Action<'_>,
-        executor: Executor,
+        scope: WeakScope,
     ) -> Result<Connected, BoxError> {
         let snapshot = self
             .store
@@ -228,7 +228,7 @@ impl Credentials {
         if current.generation != snapshot.generation {
             return Err("trust changed while dialing control endpoint".into());
         }
-        let mut builder = http2::Builder::new(executor);
+        let mut builder = http2::Builder::new(scope);
         builder.set_enable_push(false);
         builder.set_max_concurrent_streams(1);
         builder.set_max_header_list_size(16 * 1024);

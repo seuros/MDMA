@@ -42,7 +42,7 @@ pub(crate) async fn push(
     .await??;
     progress(0, size);
     let connected = credentials
-        .connect(peer, Action::Push, rama::rt::Executor::default())
+        .connect(peer, Action::Push, rama::graceful::WeakScope::detached())
         .await?;
     let request = InstallRequest {
         origin: credentials.store.snapshot()?.server_id,

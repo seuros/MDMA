@@ -15,7 +15,7 @@ use rama::tls::{
 };
 use rama::{
     Layer,
-    graceful::Shutdown,
+    graceful::Scope,
     http::{grpc, server::HttpServer},
     tcp::server::TcpListener,
 };
@@ -126,7 +126,7 @@ struct Live {
     cache: Cache,
     remote: Remote,
     stop: Option<oneshot::Sender<()>>,
-    shutdown: Option<Shutdown>,
+    shutdown: Option<Scope>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -153,10 +153,10 @@ impl Live {
             dispatched: Arc::new(Notify::new()),
         };
         let (stop, stopped) = oneshot::channel();
-        let shutdown = Shutdown::new(async {
+        let shutdown = Scope::new().with_signal(async {
             let _ = stopped.await;
         });
-        let executor = Executor::graceful(shutdown.guard());
+        let executor = shutdown.clone_weak();
         let listener = TcpListener::bind_address("127.0.0.1:0", executor.clone())
             .await
             .unwrap();
@@ -206,7 +206,7 @@ impl Live {
 
     async fn poll(&self) -> Result<CatalogBody, BoxError> {
         self.credentials
-            .poll(&self.cache, "local.mdma.test", Executor::default())
+            .poll(&self.cache, "local.mdma.test", WeakScope::detached())
             .await
     }
 
@@ -226,7 +226,8 @@ impl Live {
         self.shutdown
             .take()
             .unwrap()
-            .shutdown_with_limit(Duration::from_secs(2))
+            .with_grace(Duration::from_secs(2))
+            .join_once_cancelled()
             .await
             .unwrap();
         tokio::time::timeout(Duration::from_secs(2), &mut self.task)
@@ -370,10 +371,10 @@ async fn runtime_scheduler_populates_cache_and_stops_without_detached_polls() {
     let poller = super::super::polling::Poller::new(live.credentials.clone());
     let cache = poller.cache.clone();
     let (stop, stopped) = oneshot::channel();
-    let shutdown = Shutdown::new(async {
+    let shutdown = Scope::new().with_signal(async {
         let _ = stopped.await;
     });
-    let task = tokio::spawn(poller.run(Executor::graceful(shutdown.guard())));
+    let task = tokio::spawn(poller.run(shutdown.clone_weak()));
     tokio::time::timeout(Duration::from_secs(4), async {
         loop {
             if cache
@@ -395,7 +396,8 @@ async fn runtime_scheduler_populates_cache_and_stops_without_detached_polls() {
     .unwrap();
     stop.send(()).unwrap();
     shutdown
-        .shutdown_with_limit(Duration::from_secs(2))
+        .with_grace(Duration::from_secs(2))
+        .join_once_cancelled()
         .await
         .unwrap();
     task.await.unwrap().unwrap();

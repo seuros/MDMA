@@ -4,7 +4,7 @@ use mdma::grpc::{
     FederationTopology, Host, IntrospectResponse, MemorySnapshot, ModelStatus, ServerSnapshot,
     WatchRequest,
 };
-use rama::graceful::{ShutdownGuard, WeakShutdownGuard};
+use rama::graceful::Scope;
 use rama::stream::StreamExt;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -127,7 +127,7 @@ impl Upstream {
         rpc_timeout: Option<Duration>,
         max_streams: usize,
         watch_interval: Duration,
-        guard: &ShutdownGuard,
+        scope: &Scope,
     ) -> Arc<Self> {
         let (tx, rx) = watch::channel(Arc::new(Status {
             state: "connecting".into(),
@@ -143,14 +143,10 @@ impl Upstream {
             runs: Mutex::new(HashMap::new()),
             next_run: AtomicU64::new(1),
         });
-        guard.spawn_task(follow_status(
-            upstream.clone(),
-            tx,
-            watch_interval,
-            guard.clone_weak(),
-        ));
-        let (keeper, weak) = (upstream.clone(), guard.clone_weak());
-        guard.spawn_task(async move { keeper.leases.keep(&keeper.client, weak).await });
+        // Following has nothing to drain; the keeper releases its leases first.
+        scope.spawn_cancellable_task(follow_status(upstream.clone(), tx, watch_interval));
+        let (keeper, weak) = (upstream.clone(), scope.clone_weak());
+        scope.spawn_task(async move { keeper.leases.keep(&keeper.client, weak).await });
         upstream
     }
 
@@ -218,28 +214,15 @@ pub(super) fn describe(status: &rama::http::grpc::Status) -> String {
 }
 
 /// Follows `Watch`, reconnecting with backoff.
-async fn follow_status(
-    upstream: Arc<Upstream>,
-    tx: watch::Sender<Arc<Status>>,
-    every: Duration,
-    guard: WeakShutdownGuard,
-) {
+async fn follow_status(upstream: Arc<Upstream>, tx: watch::Sender<Arc<Status>>, every: Duration) {
     let interval_ms = u32::try_from(every.as_millis()).unwrap_or(u32::MAX);
     let mut backoff = *RECONNECT.start();
     loop {
-        let opened = tokio::select! {
-            () = guard.cancelled() => return,
-            opened = upstream.client.watch(WatchRequest { interval_ms }) => opened,
-        };
-        match opened {
+        match upstream.client.watch(WatchRequest { interval_ms }).await {
             Ok(response) => {
                 let mut snapshots = response.into_inner();
                 loop {
-                    let item = tokio::select! {
-                        () = guard.cancelled() => return,
-                        item = snapshots.next() => item,
-                    };
-                    match item {
+                    match snapshots.next().await {
                         Some(Ok(snapshot)) => {
                             backoff = *RECONNECT.start();
                             publish(&tx, Status::from(snapshot));
@@ -251,10 +234,7 @@ async fn follow_status(
             }
             Err(status) => unreachable(&tx, describe(&status)),
         }
-        tokio::select! {
-            () = guard.cancelled() => return,
-            () = tokio::time::sleep(backoff) => {}
-        }
+        tokio::time::sleep(backoff).await;
         backoff = (backoff * 2).min(*RECONNECT.end());
     }
 }

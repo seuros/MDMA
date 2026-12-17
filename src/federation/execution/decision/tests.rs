@@ -49,7 +49,7 @@ fn setup_with_budget(
             backend: Arc::new(CpuBackend),
             inventory: inventory::Native {
                 registry: Arc::new(registry),
-                shutdown: None,
+                shutdown: rama::graceful::WeakScope::detached(),
                 power: None,
                 host: Arc::default(),
                 max_output_tokens: usize::MAX,
@@ -439,8 +439,8 @@ async fn wire(
     };
     use rama::{
         Layer,
+        graceful::WeakScope,
         http::{Body, client::EasyHttpConnectorBuilder, server::HttpServer},
-        rt::Executor,
         tcp::server::TcpListener,
     };
     let key = KeyPairHandle::generate().unwrap();
@@ -457,7 +457,7 @@ async fn wire(
     let signer = Signer::new(&f.store, "ed25519:decision-test".into(), key).unwrap();
     let service = ControlService::new(f.store.clone(), signer).with_execution(executor);
     let (client_config, server_config) = f.configs();
-    let execution = Executor::default();
+    let execution = WeakScope::detached();
     let listener = TcpListener::bind_address("127.0.0.1:0", execution.clone())
         .await
         .unwrap();
@@ -477,15 +477,14 @@ async fn wire(
     );
     let task = tokio::spawn(async move { listener.serve(server).await });
     let tls = TlsClientConfig::new()
-        .with_server_name(rama::net::address::Host::from_static("local.mdma.test"))
+        .with_server_name(rama::net::address::Domain::from_static("local.mdma.test"))
         .with_modify_rustls_config(move |_| Ok(client_config.clone()));
-    let connector = EasyHttpConnectorBuilder::new()
-        .with_default_transport_connector()
+    let connector = EasyHttpConnectorBuilder::new(WeakScope::detached())
+        .with_default_tcp_connector()
         .with_default_dns_connector()
-        .without_tls_proxy_support()
         .without_proxy_support()
         .with_tls_support_using_rustls(tls)
-        .with_default_http_connector::<Body>(Executor::default())
+        .with_default_http_connector::<Body>()
         .without_connection_pool()
         .build_client::<Body, Body, _>();
     (

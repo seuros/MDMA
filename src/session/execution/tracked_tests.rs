@@ -68,7 +68,7 @@ async fn tracked(
     let running = session
         .prepare_federated(prompt, output)
         .unwrap()
-        .start(CancellationToken::new(), None);
+        .start(CancellationToken::new(), rama::graceful::Scope::detached());
     let ids = running
         .tokens
         .map(|token| token.token().token_id)
@@ -99,7 +99,7 @@ async fn joined_completion_counts_match_ordinary_output_and_context_caps() {
         ),
         (4, 2)
     );
-    let running = prepared.start(CancellationToken::new(), None);
+    let running = prepared.start(CancellationToken::new(), rama::graceful::Scope::detached());
     assert_eq!(running.tokens.collect::<Vec<_>>().await.len(), 2);
     assert_eq!(
         running.worker.await.unwrap().unwrap(),
@@ -139,7 +139,7 @@ async fn device_join_precedes_memory_release_and_cannot_turn_failure_into_succes
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(CancellationToken::new(), None);
+        .start(CancellationToken::new(), rama::graceful::Scope::detached());
     let _ = running.tokens.collect::<Vec<_>>().await;
     assert!(
         running.worker.await.unwrap().is_err(),
@@ -156,7 +156,7 @@ async fn panic_and_precancelled_jobs_still_join_the_device_before_finishing() {
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(cancel, None);
+        .start(cancel, rama::graceful::Scope::detached());
     assert!(running.tokens.collect::<Vec<_>>().await.is_empty());
     assert_eq!(running.worker.await.unwrap().unwrap(), WorkerEnd::Cancelled);
     assert_eq!(session.backend.joins.load(SeqCst), 1);
@@ -179,7 +179,7 @@ async fn eos_completion_does_not_construct_decoder_and_normal_eof_is_not_cancel(
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(cancel.clone(), None);
+        .start(cancel.clone(), rama::graceful::Scope::detached());
     assert!(running.tokens.collect::<Vec<_>>().await.is_empty());
     assert!(
         !cancel.is_cancelled(),
@@ -232,7 +232,7 @@ async fn failures_cannot_turn_empty_or_partial_streams_into_success() {
         let running = session
             .prepare_federated("abc", 4)
             .unwrap()
-            .start(CancellationToken::new(), None);
+            .start(CancellationToken::new(), rama::graceful::Scope::detached());
         let tokens = running.tokens.collect::<Vec<_>>().await;
         assert_eq!(tokens.len(), usize::from(allocation != 1));
         assert!(
@@ -249,7 +249,7 @@ async fn precancelled_tracked_worker_releases_reserved_memory_without_allocating
     let prepared = session.prepare_federated("abc", 4).unwrap();
     let cancel = CancellationToken::new();
     cancel.cancel();
-    let running = prepared.start(cancel, None);
+    let running = prepared.start(cancel, rama::graceful::Scope::detached());
     assert!(running.tokens.collect::<Vec<_>>().await.is_empty());
     assert_eq!(running.worker.await.unwrap().unwrap(), WorkerEnd::Cancelled);
     assert_eq!(session.backend.allocations.load(SeqCst), 0);
@@ -263,7 +263,7 @@ async fn cancellation_unblocks_a_full_handoff_even_with_receiver_retained() {
     let running = session
         .prepare_federated("abc", 40)
         .unwrap()
-        .start(cancel.clone(), None);
+        .start(cancel.clone(), rama::graceful::Scope::detached());
     tokio::time::timeout(Duration::from_secs(2), async {
         while session.backend.embeds.lock().unwrap().len() < crate::session::tracked::SLOTS + 1 {
             tokio::task::yield_now().await;
@@ -296,7 +296,7 @@ async fn consumer_held_tokens_keep_slots_charged_before_next_decode() {
     let mut running = session
         .prepare_federated("abc", 40)
         .unwrap()
-        .start(cancel.clone(), None);
+        .start(cancel.clone(), rama::graceful::Scope::detached());
     let mut held = Vec::new();
     for _ in 0..crate::session::tracked::SLOTS {
         held.push(
@@ -342,7 +342,7 @@ async fn joined_completion_waits_for_decoder_teardown_and_budget_release() {
     let mut running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(CancellationToken::new(), None);
+        .start(CancellationToken::new(), rama::graceful::Scope::detached());
     let mut ids = Vec::new();
     for _ in 0..4 {
         ids.push(running.tokens.next().await.unwrap().token().token_id);
@@ -378,7 +378,7 @@ async fn oversized_decoded_event_is_failed_not_queued_or_completed() {
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(CancellationToken::new(), None);
+        .start(CancellationToken::new(), rama::graceful::Scope::detached());
     assert!(running.tokens.collect::<Vec<_>>().await.is_empty());
     assert_matches!(running.worker.await.unwrap(), Err(Error::ShapeMismatch(_)));
 }
@@ -391,7 +391,7 @@ async fn decoder_teardown_panic_cannot_masquerade_as_successful_eof() {
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(CancellationToken::new(), None);
+        .start(CancellationToken::new(), rama::graceful::Scope::detached());
     assert_eq!(running.tokens.collect::<Vec<_>>().await.len(), 4);
     assert!(running.worker.await.unwrap_err().is_panic());
     assert_eq!(
@@ -415,7 +415,7 @@ async fn cancellation_during_prefill_holds_memory_until_safe_compute_boundary() 
     let running = session
         .prepare_federated("abc", 4)
         .unwrap()
-        .start(cancel.clone(), None);
+        .start(cancel.clone(), rama::graceful::Scope::detached());
     tokio::time::timeout(Duration::from_secs(2), started)
         .await
         .unwrap()
@@ -453,7 +453,7 @@ fn queued_disconnect_holds_reservation_until_cleanup_but_never_allocates() {
         let running = session
             .prepare_federated("abc", 4)
             .unwrap()
-            .start(CancellationToken::new(), None);
+            .start(CancellationToken::new(), rama::graceful::Scope::detached());
         drop(running.tokens);
         assert_eq!(budget.used(), weights + peak);
         assert_eq!(session.backend.allocations.load(SeqCst), 0);

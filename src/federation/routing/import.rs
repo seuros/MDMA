@@ -3,7 +3,7 @@
 //! route changed.
 use super::{Route, Router};
 use crate::federation::{admin, install::Folder, runtime::Config};
-use rama::{error::BoxError, rt::Executor};
+use rama::{error::BoxError, graceful::WeakScope};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ pub(crate) struct Importer {
     config: Arc<tokio::sync::Mutex<Config>>,
     /// Local models, which no alias may shadow.
     folder: Arc<dyn Folder>,
-    executor: Executor,
+    scope: WeakScope,
 }
 
 impl Importer {
@@ -25,14 +25,14 @@ impl Importer {
         path: PathBuf,
         config: Config,
         folder: Arc<dyn Folder>,
-        executor: Executor,
+        scope: WeakScope,
     ) -> Self {
         Self {
             router,
             path,
             config: Arc::new(tokio::sync::Mutex::new(config)),
             folder,
-            executor,
+            scope,
         }
     }
 
@@ -84,7 +84,7 @@ impl Importer {
             let polled = self
                 .router
                 .credentials()
-                .poll(self.router.cache(), peer, self.executor.clone())
+                .poll(self.router.cache(), peer, self.scope.clone())
                 .await;
             match polled {
                 Err(error)

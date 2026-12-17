@@ -1,5 +1,5 @@
 use rama::error::BoxError;
-use rama::graceful::Shutdown;
+use rama::graceful::Scope;
 use std::future::Future;
 use std::time::Duration;
 
@@ -24,12 +24,14 @@ pub(super) fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Se
     })
 }
 
+/// Runs `server` in `scope`. Once the scope is cancelled, work holding it has
+/// `limit` to finish before the scope aborts what is left.
 pub(super) async fn supervise(
-    shutdown: Shutdown,
+    scope: Scope,
     server: impl Future<Output = Result<(), BoxError>>,
     limit: Duration,
 ) -> Result<(), BoxError> {
-    let drain = shutdown.shutdown_with_limit(limit);
+    let drain = scope.with_grace(limit).join_once_cancelled();
     tokio::pin!(drain);
     let result = tokio::select! {
         result = server => {
